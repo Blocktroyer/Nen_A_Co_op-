@@ -110,6 +110,20 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hike|Glide", meta=(ClampMin=0, Units="cm/s"))
 	float GlideBrakingDeceleration = 150.f;
 
+	// ---------------------------------------------------------------- Currents (ANenPushZone)
+
+	/** How quickly the felt current follows the zones (1/s). Higher = snappier entering and leaving; 0 = instant. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hike|Current", meta=(ClampMin=0))
+	float CurrentBlendSpeed = 6.f;
+
+	/** An upward current faster than this lifts a walking hiker off the ground (an updraft) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hike|Current", meta=(ClampMin=0, Units="cm/s"))
+	float UpdraftLiftSpeed = 100.f;
+
+	/** The current the hiker is moving in right now (blended), in cm/s */
+	UFUNCTION(BlueprintPure, Category="Hike|Current")
+	FVector GetCurrentVelocity() const { return CurrentVelocity; }
+
 	// ---------------------------------------------------------------- Input intent (set by the player controller via the character)
 
 	void SetJumpInput(bool bPressed);
@@ -138,6 +152,7 @@ public:
 	virtual void BeginPlay() override;
 	virtual void UpdateCharacterStateBeforeMovement(float DeltaSeconds) override;
 	virtual float GetMaxSpeed() const override;
+	virtual void CalcVelocity(float DeltaTime, float Friction, bool bFluid, float BrakingDeceleration) override;
 	virtual float GetGravityZ() const override;
 	virtual FVector NewFallVelocity(const FVector& InitialVelocity, const FVector& Gravity, float DeltaTime) const override;
 	virtual FNetworkPredictionData_Client* GetPredictionData_Client() const override;
@@ -164,6 +179,13 @@ private:
 	bool bJumpRising = false;
 	float JumpRiseTime = 0.f;
 	bool bIsGliding = false;
+	FVector CurrentVelocity = FVector::ZeroVector;   // blended current from overlapping push zones
+
+	// recomputed from the zones every move (not saved)
+	float CurrentAirAcceleration = 0.f;
+
+	// Read the overlapping push zones and blend CurrentVelocity toward their total
+	void UpdateCurrent(float DeltaSeconds);
 
 	// local-only
 	float JumpBufferRemaining = 0.f;
@@ -208,6 +230,7 @@ public:
 	int32 SavedFlapsRemaining = 0;
 	float SavedCoyoteTime = 0.f;
 	float SavedJumpRiseTime = 0.f;
+	FVector SavedCurrentVelocity = FVector::ZeroVector;
 };
 
 class FNetworkPredictionData_Client_Hike : public FNetworkPredictionData_Client_Character

@@ -3,6 +3,7 @@
 #include "HikeMovementComponent.h"
 #include "HikeCharacter.h"
 #include "NenWetnessComponent.h"
+#include "NenPushZone.h"
 #include "GameFramework/Character.h"
 
 UHikeMovementComponent::UHikeMovementComponent()
@@ -69,6 +70,8 @@ void UHikeMovementComponent::UpdateCharacterStateBeforeMovement(float DeltaSecon
 {
 	Super::UpdateCharacterStateBeforeMovement(DeltaSeconds);
 
+	UpdateCurrent(DeltaSeconds);
+
 	if (IsFalling())
 	{
 		CoyoteTimeRemaining = FMath::Max(0.f, CoyoteTimeRemaining - DeltaSeconds);
@@ -112,6 +115,39 @@ void UHikeMovementComponent::UpdateCharacterStateBeforeMovement(float DeltaSecon
 
 	AirControl = bIsGliding ? GlideAirControl : NormalAirControl;
 	BrakingDecelerationFalling = bIsGliding ? GlideBrakingDeceleration : NormalAirBrakingDeceleration;
+}
+
+void UHikeMovementComponent::UpdateCurrent(float DeltaSeconds)
+{
+	// Overlapping currents add up; the strongest air pull wins
+	FVector Target = FVector::ZeroVector;
+	CurrentAirAcceleration = 0.f;
+	if (UpdatedPrimitive)
+	{
+		TArray<AActor*> Zones;
+		UpdatedPrimitive->GetOverlappingActors(Zones, ANenPushZone::StaticClass());
+		for (AActor* Actor : Zones)
+		{
+			const ANenPushZone* Zone = CastChecked<ANenPushZone>(Actor);
+			Target += Zone->GetCurrentVelocity();
+			CurrentAirAcceleration = FMath::Max(CurrentAirAcceleration, Zone->GetAirAcceleration());
+		}
+	}
+
+	// ease in and out so stepping into a river doesn't snap your speed
+	CurrentVelocity = CurrentBlendSpeed > 0.f
+		? FMath::VInterpTo(CurrentVelocity, Target, DeltaSeconds, CurrentBlendSpeed)
+		: Target;
+	if (CurrentVelocity.IsNearlyZero(1.f) && Target.IsZero())
+	{
+		CurrentVelocity = FVector::ZeroVector;
+	}
+
+	// updraft: lift off the ground (NewFallVelocity then carries the hiker up)
+	if (IsMovingOnGround() && CurrentVelocity.Z > UpdraftLiftSpeed)
+	{
+		SetMovementMode(MOVE_Falling);
+	}
 }
 
 bool UHikeMovementComponent::TryJump()
@@ -218,6 +254,35 @@ float UHikeMovementComponent::GetMaxSpeed() const
 	return WetnessComponent ? Base * WetnessComponent->GetSpeedMultiplier() : Base;
 }
 
+void UHikeMovementComponent::CalcVelocity(float DeltaTime, float Friction, bool bFluid, float BrakingDeceleration)
+{
+	// Horizontal part of the current (CharacterMovement only calls this for horizontal velocity)
+	const FVector Flow(CurrentVelocity.X, CurrentVelocity.Y, 0.f);
+	if (Flow.IsNearlyZero())
+	{
+		Super::CalcVelocity(DeltaTime, Friction, bFluid, BrakingDeceleration);
+		return;
+	}
+
+	// Work in the current's frame: friction, braking and the speed cap now act on how the hiker
+	// moves relative to the flowing current, so standing still means drifting with it.
+	Velocity -= Flow;
+	Super::CalcVelocity(DeltaTime, Friction, bFluid, BrakingDeceleration);
+	Velocity += Flow;
+
+	// No ground friction in the air to bring you up to the current's speed: pull directly
+	if (IsFalling() && CurrentAirAcceleration > 0.f)
+	{
+		const FVector Direction = Flow.GetSafeNormal();
+		const float SpeedAlong = FVector::DotProduct(Velocity, Direction);
+		const float Shortfall = Flow.Size() - SpeedAlong;
+		if (Shortfall > 0.f)
+		{
+			Velocity += Direction * FMath::Min(CurrentAirAcceleration * DeltaTime, Shortfall);
+		}
+	}
+}
+
 float UHikeMovementComponent::GetBaseMaxSpeed() const
 {
 	const float RunOrWalk = (bWantsToRun && bCanRun) ? RunSpeed : MaxWalkSpeed;
@@ -263,6 +328,22 @@ FVector UHikeMovementComponent::NewFallVelocity(const FVector& InitialVelocity, 
 		Result.Z = FMath::FInterpTo(Result.Z, -GlideFallSpeed, DeltaTime, GlideCatchRate);
 	}
 
+	// Vertical current (a tilted zone): steer vertical speed toward the current's.
+	// Going up, it also cancels gravity, so AirAcceleration is the net lift.
+	const float TargetZ = CurrentVelocity.Z;
+	if (FMath::Abs(TargetZ) > 1.f && CurrentAirAcceleration > 0.f)
+	{
+		if (Result.Z < TargetZ)
+		{
+			const float Lift = (CurrentAirAcceleration + FMath::Abs(Gravity.Z)) * DeltaTime;
+			Result.Z = FMath::Min(Result.Z + Lift, TargetZ);
+		}
+		else if (TargetZ < 0.f && Result.Z > TargetZ)
+		{
+			Result.Z = FMath::Max(Result.Z - CurrentAirAcceleration * DeltaTime, TargetZ);
+		}
+	}
+
 	Result.Z = FMath::Max(Result.Z, -MaxFallSpeed);
 	return Result;
 }
@@ -304,6 +385,7 @@ void FSavedMove_Hike::Clear()
 	SavedFlapsRemaining = 0;
 	SavedCoyoteTime = 0.f;
 	SavedJumpRiseTime = 0.f;
+	SavedCurrentVelocity = FVector::ZeroVector;
 }
 
 uint8 FSavedMove_Hike::GetCompressedFlags() const
@@ -345,6 +427,7 @@ void FSavedMove_Hike::SetMoveFor(ACharacter* C, float InDeltaTime, FVector const
 		SavedFlapsRemaining = Move->FlapsRemaining;
 		SavedCoyoteTime = Move->CoyoteTimeRemaining;
 		SavedJumpRiseTime = Move->JumpRiseTime;
+		SavedCurrentVelocity = Move->CurrentVelocity;
 	}
 }
 
@@ -358,5 +441,6 @@ void FSavedMove_Hike::PrepMoveFor(ACharacter* C)
 		Move->FlapsRemaining = SavedFlapsRemaining;
 		Move->CoyoteTimeRemaining = SavedCoyoteTime;
 		Move->JumpRiseTime = SavedJumpRiseTime;
+		Move->CurrentVelocity = SavedCurrentVelocity;
 	}
 }
