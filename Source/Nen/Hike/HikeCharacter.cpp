@@ -2,6 +2,7 @@
 
 #include "HikeCharacter.h"
 #include "HikeMovementComponent.h"
+#include "NenWetnessComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -28,6 +29,8 @@ AHikeCharacter::AHikeCharacter(const FObjectInitializer& ObjectInitializer)
 	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
 	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
 	FollowCamera->bUsePawnControlRotation = false;
+
+	Wetness = CreateDefaultSubobject<UNenWetnessComponent>(TEXT("Wetness"));
 }
 
 UHikeMovementComponent* AHikeCharacter::GetHikeMovement() const
@@ -72,10 +75,17 @@ void AHikeCharacter::Tick(float DeltaSeconds)
 				: Move->IsFalling() ? TEXT("AIR")
 				: Move->IsRunning() ? TEXT("RUN") : TEXT("WALK");
 
+			// wetness 0..1, then the speed multiplier it gives; "IN ZONE" while it can't dry, "SOAKED" at 1
+			const FString WetText = Wetness
+				? FString::Printf(TEXT("  wet %.2f (x%.2f)%s%s"), Wetness->GetWetness(), Wetness->GetSpeedMultiplier(),
+					Wetness->IsInWetZone() ? TEXT(" IN ZONE") : TEXT(""),
+					Wetness->IsSoaked() ? TEXT(" SOAKED") : TEXT(""))
+				: FString();
+
 			GEngine->AddOnScreenDebugMessage(static_cast<uint64>(GetUniqueID()), 0.f, FColor::Cyan,
-				FString::Printf(TEXT("[%s] %s  speed %.0f  velZ %.0f  feathers %d/%d  coyote %.2f"),
+				FString::Printf(TEXT("[%s] %s  speed %.0f  velZ %.0f  feathers %d/%d  coyote %.2f%s"),
 					*GetName(), *State, Vel.Size2D(), Vel.Z,
-					Move->GetFlapsRemaining(), Move->GoldenFeathers, Move->GetCoyoteTimeRemaining()));
+					Move->GetFlapsRemaining(), Move->GoldenFeathers, Move->GetCoyoteTimeRemaining(), *WetText));
 		}
 	}
 }

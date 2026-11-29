@@ -167,6 +167,13 @@ private:
 
 	// local-only
 	float JumpBufferRemaining = 0.f;
+
+	// speed before wetness is applied
+	float GetBaseMaxSpeed() const;
+
+	// owner's wetness, found in BeginPlay (null if the owner has none)
+	UPROPERTY(Transient)
+	TObjectPtr<class UNenWetnessComponent> WetnessComponent;
 };
 
 /** Saved move carrying the Hike input flags and the state needed to replay moves after a server correction */

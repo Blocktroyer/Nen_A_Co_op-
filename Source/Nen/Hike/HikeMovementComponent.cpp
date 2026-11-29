@@ -2,6 +2,7 @@
 
 #include "HikeMovementComponent.h"
 #include "HikeCharacter.h"
+#include "NenWetnessComponent.h"
 #include "GameFramework/Character.h"
 
 UHikeMovementComponent::UHikeMovementComponent()
@@ -29,6 +30,7 @@ void UHikeMovementComponent::BeginPlay()
 {
 	Super::BeginPlay();
 	FlapsRemaining = GoldenFeathers;
+	WetnessComponent = GetOwner() ? GetOwner()->FindComponentByClass<UNenWetnessComponent>() : nullptr;
 }
 
 // ------------------------------------------------------------------------------------------- input
@@ -210,6 +212,13 @@ void UHikeMovementComponent::OnMovementModeChanged(EMovementMode PreviousMovemen
 // ------------------------------------------------------------------------------------------- physics hooks
 
 float UHikeMovementComponent::GetMaxSpeed() const
+{
+	// wetness slows walking, running and gliding alike
+	const float Base = GetBaseMaxSpeed();
+	return WetnessComponent ? Base * WetnessComponent->GetSpeedMultiplier() : Base;
+}
+
+float UHikeMovementComponent::GetBaseMaxSpeed() const
 {
 	const float RunOrWalk = (bWantsToRun && bCanRun) ? RunSpeed : MaxWalkSpeed;
 
