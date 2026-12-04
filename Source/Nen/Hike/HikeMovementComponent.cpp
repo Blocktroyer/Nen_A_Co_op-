@@ -2,6 +2,7 @@
 
 #include "HikeMovementComponent.h"
 #include "HikeCharacter.h"
+#include "HikePushComponent.h"
 #include "GameFramework/Character.h"
 
 UHikeMovementComponent::UHikeMovementComponent()
@@ -66,6 +67,8 @@ void UHikeMovementComponent::SetGoldenFeathers(int32 NewCount)
 void UHikeMovementComponent::UpdateCharacterStateBeforeMovement(float DeltaSeconds)
 {
 	Super::UpdateCharacterStateBeforeMovement(DeltaSeconds);
+
+	UpdateWetness(DeltaSeconds);
 
 	if (IsFalling())
 	{
@@ -207,19 +210,125 @@ void UHikeMovementComponent::OnMovementModeChanged(EMovementMode PreviousMovemen
 	}
 }
 
+// ------------------------------------------------------------------------------------------- wetness + push fields
+
+void UHikeMovementComponent::AddPushField(UHikePushComponent* Field)
+{
+	if (Field)
+	{
+		PushFields.AddUnique(TWeakObjectPtr<UHikePushComponent>(Field));
+	}
+}
+
+void UHikeMovementComponent::RemovePushField(UHikePushComponent* Field)
+{
+	PushFields.Remove(TWeakObjectPtr<UHikePushComponent>(Field));
+}
+
+void UHikeMovementComponent::SetWetness(float NewWetness)
+{
+	Wetness = FMath::Clamp(NewWetness, 0.f, 1.f);
+}
+
+void UHikeMovementComponent::UpdateWetness(float DeltaSeconds)
+{
+	// add up every wetting field we stand in, and drop fields that no longer exist
+	float WetRate = 0.f;
+	for (int32 Index = PushFields.Num() - 1; Index >= 0; --Index)
+	{
+		const UHikePushComponent* Field = PushFields[Index].Get();
+		if (Field == nullptr)
+		{
+			PushFields.RemoveAtSwap(Index);
+			continue;
+		}
+		WetRate += Field->WetnessPerSecond;
+	}
+
+	if (!bCanGetWet)
+	{
+		Wetness = 0.f;
+	}
+	else if (WetRate > 0.f)
+	{
+		Wetness = FMath::Min(1.f, Wetness + WetRate * DeltaSeconds);
+	}
+	else
+	{
+		Wetness = FMath::Max(0.f, Wetness - DryRate * DeltaSeconds);
+	}
+}
+
+FVector UHikeMovementComponent::GetPushVelocity() const
+{
+	FVector Push = FVector::ZeroVector;
+	for (const TWeakObjectPtr<UHikePushComponent>& FieldPtr : PushFields)
+	{
+		if (const UHikePushComponent* Field = FieldPtr.Get())
+		{
+			Push += Field->GetPushVelocity();
+		}
+	}
+	return Push;
+}
+
+void UHikeMovementComponent::UpdateCharacterStateAfterMovement(float DeltaSeconds)
+{
+	Super::UpdateCharacterStateAfterMovement(DeltaSeconds);
+
+	ApplyPush(DeltaSeconds);
+}
+
+void UHikeMovementComponent::ApplyPush(float DeltaSeconds)
+{
+	if (!UpdatedComponent || DeltaSeconds <= 0.f || !(IsMovingOnGround() || IsFalling()))
+	{
+		return;
+	}
+
+	// The push carries the character like a conveyor: it is extra displacement on top of the normal move,
+	// so standing still drifts with the current and walking against it is simply slower.
+	// Velocity is left alone, which keeps acceleration, braking and animation speed unaffected.
+	FVector Push = GetPushVelocity();
+
+	if (IsMovingOnGround() && Push.Z < 0.f)
+	{
+		// a downward push (waterfall) cannot move a grounded character through the floor
+		Push.Z = 0.f;
+	}
+
+	const FVector Delta = Push * DeltaSeconds;
+	if (Delta.IsNearlyZero())
+	{
+		return;
+	}
+
+	FHitResult Hit(1.f);
+	SafeMoveUpdatedComponent(Delta, UpdatedComponent->GetComponentQuat(), true, Hit);
+
+	if (Hit.IsValidBlockingHit())
+	{
+		// pushed into a wall or slope: slide along it instead of stopping dead
+		SlideAlongSurface(Delta, 1.f - Hit.Time, Hit.Normal, Hit, false);
+	}
+}
+
 // ------------------------------------------------------------------------------------------- physics hooks
 
 float UHikeMovementComponent::GetMaxSpeed() const
 {
 	const float RunOrWalk = (bWantsToRun && bCanRun) ? RunSpeed : MaxWalkSpeed;
 
+	// the wetter the character, the slower it moves
+	const float WetScale = GetWetSpeedScale();
+
 	switch (MovementMode)
 	{
 	case MOVE_Walking:
 	case MOVE_NavWalking:
-		return IsCrouching() ? MaxWalkSpeedCrouched : RunOrWalk;
+		return (IsCrouching() ? MaxWalkSpeedCrouched : RunOrWalk) * WetScale;
 	case MOVE_Falling:
-		return bIsGliding ? GlideSpeed : RunOrWalk;
+		return (bIsGliding ? GlideSpeed : RunOrWalk) * WetScale;
 	default:
 		return Super::GetMaxSpeed();
 	}
@@ -295,6 +404,7 @@ void FSavedMove_Hike::Clear()
 	SavedFlapsRemaining = 0;
 	SavedCoyoteTime = 0.f;
 	SavedJumpRiseTime = 0.f;
+	SavedWetness = 0.f;
 }
 
 uint8 FSavedMove_Hike::GetCompressedFlags() const
@@ -336,6 +446,7 @@ void FSavedMove_Hike::SetMoveFor(ACharacter* C, float InDeltaTime, FVector const
 		SavedFlapsRemaining = Move->FlapsRemaining;
 		SavedCoyoteTime = Move->CoyoteTimeRemaining;
 		SavedJumpRiseTime = Move->JumpRiseTime;
+		SavedWetness = Move->Wetness;
 	}
 }
 
@@ -349,5 +460,6 @@ void FSavedMove_Hike::PrepMoveFor(ACharacter* C)
 		Move->FlapsRemaining = SavedFlapsRemaining;
 		Move->CoyoteTimeRemaining = SavedCoyoteTime;
 		Move->JumpRiseTime = SavedJumpRiseTime;
+		Move->Wetness = SavedWetness;
 	}
 }

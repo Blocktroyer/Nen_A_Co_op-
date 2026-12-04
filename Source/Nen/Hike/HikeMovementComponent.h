@@ -6,12 +6,16 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "HikeMovementComponent.generated.h"
 
+class UHikePushComponent;
+
 /**
  *  Movement feel modelled on A Short Hike:
  *   - snappy, camera-relative ground movement with an optional run
  *   - variable-height jump (release early = short hop), coyote time, jump buffering
  *   - golden feathers: each one is a mid-air flap, all refilled on landing
  *   - hold jump while falling to glide
+ *   - wetness: touching water soaks the character and slows it down, drying off restores speed
+ *   - push fields (UHikePushComponent): river current, waterfall, gust
  *
  *  All input intent travels to the server through saved-move compressed flags,
  *  so it is client-predicted and safe for online co-op as well as local play.
@@ -110,6 +114,20 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hike|Glide", meta=(ClampMin=0, Units="cm/s"))
 	float GlideBrakingDeceleration = 150.f;
 
+	// ---------------------------------------------------------------- Wetness
+
+	/** If false the character never gets wet (push fields still push) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hike|Wetness")
+	bool bCanGetWet = true;
+
+	/** Speed multiplier at full wetness. Speed blends from 1 (dry) down to this as wetness rises */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hike|Wetness", meta=(ClampMin=0, ClampMax=1))
+	float SoakedSpeedMultiplier = 0.4f;
+
+	/** Wetness lost per second while not touching any wetting field (0.25 = fully dry in 4 s) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hike|Wetness", meta=(ClampMin=0))
+	float DryRate = 0.25f;
+
 	// ---------------------------------------------------------------- Input intent (set by the player controller via the character)
 
 	void SetJumpInput(bool bPressed);
@@ -133,10 +151,32 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Hike")
 	void SetGoldenFeathers(int32 NewCount);
 
+	/** 0 = dry, 1 = soaked */
+	UFUNCTION(BlueprintPure, Category="Hike|Wetness")
+	float GetWetness() const { return Wetness; }
+
+	/** Current speed multiplier from wetness (1 = dry) */
+	UFUNCTION(BlueprintPure, Category="Hike|Wetness")
+	float GetWetSpeedScale() const { return FMath::Lerp(1.f, SoakedSpeedMultiplier, Wetness); }
+
+	/** Force the wetness value, e.g. 0 on respawn at a checkpoint. In online play call it on the server and the owning client */
+	UFUNCTION(BlueprintCallable, Category="Hike|Wetness")
+	void SetWetness(float NewWetness);
+
+	/** Sum of every active push field the character is inside, in world space (cm/s) */
+	UFUNCTION(BlueprintPure, Category="Hike|Push")
+	FVector GetPushVelocity() const;
+
+	// ---------------------------------------------------------------- Push fields (called by UHikePushComponent on overlap)
+
+	void AddPushField(UHikePushComponent* Field);
+	void RemovePushField(UHikePushComponent* Field);
+
 	// ---------------------------------------------------------------- UCharacterMovementComponent
 
 	virtual void BeginPlay() override;
 	virtual void UpdateCharacterStateBeforeMovement(float DeltaSeconds) override;
+	virtual void UpdateCharacterStateAfterMovement(float DeltaSeconds) override;
 	virtual float GetMaxSpeed() const override;
 	virtual float GetGravityZ() const override;
 	virtual FVector NewFallVelocity(const FVector& InitialVelocity, const FVector& Gravity, float DeltaTime) const override;
@@ -152,6 +192,8 @@ private:
 	bool TryJump();
 	void PerformJump(bool bIsFlap);
 	void SetGliding(bool bNewGliding);
+	void UpdateWetness(float DeltaSeconds);
+	void ApplyPush(float DeltaSeconds);
 
 	// input intent (replicated as compressed flags)
 	bool bJumpHeld = false;
@@ -164,9 +206,13 @@ private:
 	bool bJumpRising = false;
 	float JumpRiseTime = 0.f;
 	bool bIsGliding = false;
+	float Wetness = 0.f;
 
 	// local-only
 	float JumpBufferRemaining = 0.f;
+
+	// push fields the capsule currently overlaps (kept up to date by overlap events on each machine)
+	TArray<TWeakObjectPtr<UHikePushComponent>> PushFields;
 };
 
 /** Saved move carrying the Hike input flags and the state needed to replay moves after a server correction */
@@ -201,6 +247,7 @@ public:
 	int32 SavedFlapsRemaining = 0;
 	float SavedCoyoteTime = 0.f;
 	float SavedJumpRiseTime = 0.f;
+	float SavedWetness = 0.f;
 };
 
 class FNetworkPredictionData_Client_Hike : public FNetworkPredictionData_Client_Character

@@ -73,9 +73,10 @@ void AHikeCharacter::Tick(float DeltaSeconds)
 				: Move->IsRunning() ? TEXT("RUN") : TEXT("WALK");
 
 			GEngine->AddOnScreenDebugMessage(static_cast<uint64>(GetUniqueID()), 0.f, FColor::Cyan,
-				FString::Printf(TEXT("[%s] %s  speed %.0f  velZ %.0f  feathers %d/%d  coyote %.2f"),
+				FString::Printf(TEXT("[%s] %s  speed %.0f  velZ %.0f  feathers %d/%d  coyote %.2f  wet %.0f%%  push %.0f"),
 					*GetName(), *State, Vel.Size2D(), Vel.Z,
-					Move->GetFlapsRemaining(), Move->GoldenFeathers, Move->GetCoyoteTimeRemaining()));
+					Move->GetFlapsRemaining(), Move->GoldenFeathers, Move->GetCoyoteTimeRemaining(),
+					Move->GetWetness() * 100.f, Move->GetPushVelocity().Size()));
 		}
 	}
 }
