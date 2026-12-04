@@ -9,6 +9,7 @@
 class UHikeMovementComponent;
 class USpringArmComponent;
 class UCameraComponent;
+class UNenWetnessComponent;
 
 /**
  *  The pawn the Hike player controller drives.
@@ -25,6 +26,10 @@ class NEN_API AHikeCharacter : public ACharacter
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
 	UCameraComponent* FollowCamera;
+
+	/** Wet zones soak the hiker; movement slows as wetness rises */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
+	UNenWetnessComponent* Wetness;
 
 public:
 
@@ -57,6 +62,7 @@ public:
 
 	FORCEINLINE USpringArmComponent* GetCameraBoom() const { return CameraBoom; }
 	FORCEINLINE UCameraComponent* GetFollowCamera() const { return FollowCamera; }
+	FORCEINLINE UNenWetnessComponent* GetWetness() const { return Wetness; }
 
 protected:
 

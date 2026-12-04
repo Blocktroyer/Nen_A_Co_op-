@@ -3,6 +3,7 @@
 #include "HikeMovementComponent.h"
 #include "HikeCharacter.h"
 #include "HikePushComponent.h"
+#include "NenWetnessComponent.h"
 #include "GameFramework/Character.h"
 
 UHikeMovementComponent::UHikeMovementComponent()
@@ -30,6 +31,7 @@ void UHikeMovementComponent::BeginPlay()
 {
 	Super::BeginPlay();
 	FlapsRemaining = GoldenFeathers;
+	WetnessComponent = GetOwner() ? GetOwner()->FindComponentByClass<UNenWetnessComponent>() : nullptr;
 }
 
 // ------------------------------------------------------------------------------------------- input
@@ -67,8 +69,6 @@ void UHikeMovementComponent::SetGoldenFeathers(int32 NewCount)
 void UHikeMovementComponent::UpdateCharacterStateBeforeMovement(float DeltaSeconds)
 {
 	Super::UpdateCharacterStateBeforeMovement(DeltaSeconds);
-
-	UpdateWetness(DeltaSeconds);
 
 	if (IsFalling())
 	{
@@ -212,6 +212,11 @@ void UHikeMovementComponent::OnMovementModeChanged(EMovementMode PreviousMovemen
 
 // ------------------------------------------------------------------------------------------- wetness + push fields
 
+float UHikeMovementComponent::GetWetSpeedScale() const
+{
+	return WetnessComponent ? WetnessComponent->GetSpeedMultiplier() : 1.f;
+}
+
 void UHikeMovementComponent::AddPushField(UHikePushComponent* Field)
 {
 	if (Field)
@@ -223,40 +228,6 @@ void UHikeMovementComponent::AddPushField(UHikePushComponent* Field)
 void UHikeMovementComponent::RemovePushField(UHikePushComponent* Field)
 {
 	PushFields.Remove(TWeakObjectPtr<UHikePushComponent>(Field));
-}
-
-void UHikeMovementComponent::SetWetness(float NewWetness)
-{
-	Wetness = FMath::Clamp(NewWetness, 0.f, 1.f);
-}
-
-void UHikeMovementComponent::UpdateWetness(float DeltaSeconds)
-{
-	// add up every wetting field we stand in, and drop fields that no longer exist
-	float WetRate = 0.f;
-	for (int32 Index = PushFields.Num() - 1; Index >= 0; --Index)
-	{
-		const UHikePushComponent* Field = PushFields[Index].Get();
-		if (Field == nullptr)
-		{
-			PushFields.RemoveAtSwap(Index);
-			continue;
-		}
-		WetRate += Field->WetnessPerSecond;
-	}
-
-	if (!bCanGetWet)
-	{
-		Wetness = 0.f;
-	}
-	else if (WetRate > 0.f)
-	{
-		Wetness = FMath::Min(1.f, Wetness + WetRate * DeltaSeconds);
-	}
-	else
-	{
-		Wetness = FMath::Max(0.f, Wetness - DryRate * DeltaSeconds);
-	}
 }
 
 FVector UHikeMovementComponent::GetPushVelocity() const
@@ -404,7 +375,6 @@ void FSavedMove_Hike::Clear()
 	SavedFlapsRemaining = 0;
 	SavedCoyoteTime = 0.f;
 	SavedJumpRiseTime = 0.f;
-	SavedWetness = 0.f;
 }
 
 uint8 FSavedMove_Hike::GetCompressedFlags() const
@@ -446,7 +416,6 @@ void FSavedMove_Hike::SetMoveFor(ACharacter* C, float InDeltaTime, FVector const
 		SavedFlapsRemaining = Move->FlapsRemaining;
 		SavedCoyoteTime = Move->CoyoteTimeRemaining;
 		SavedJumpRiseTime = Move->JumpRiseTime;
-		SavedWetness = Move->Wetness;
 	}
 }
 
@@ -460,6 +429,5 @@ void FSavedMove_Hike::PrepMoveFor(ACharacter* C)
 		Move->FlapsRemaining = SavedFlapsRemaining;
 		Move->CoyoteTimeRemaining = SavedCoyoteTime;
 		Move->JumpRiseTime = SavedJumpRiseTime;
-		Move->Wetness = SavedWetness;
 	}
 }

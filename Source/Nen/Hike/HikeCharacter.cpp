@@ -2,6 +2,7 @@
 
 #include "HikeCharacter.h"
 #include "HikeMovementComponent.h"
+#include "NenWetnessComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -28,6 +29,8 @@ AHikeCharacter::AHikeCharacter(const FObjectInitializer& ObjectInitializer)
 	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
 	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
 	FollowCamera->bUsePawnControlRotation = false;
+
+	Wetness = CreateDefaultSubobject<UNenWetnessComponent>(TEXT("Wetness"));
 }
 
 UHikeMovementComponent* AHikeCharacter::GetHikeMovement() const
@@ -73,10 +76,12 @@ void AHikeCharacter::Tick(float DeltaSeconds)
 				: Move->IsRunning() ? TEXT("RUN") : TEXT("WALK");
 
 			GEngine->AddOnScreenDebugMessage(static_cast<uint64>(GetUniqueID()), 0.f, FColor::Cyan,
-				FString::Printf(TEXT("[%s] %s  speed %.0f  velZ %.0f  feathers %d/%d  coyote %.2f  wet %.0f%%  push %.0f"),
+				FString::Printf(TEXT("[%s] %s  speed %.0f  velZ %.0f  feathers %d/%d  coyote %.2f  wet %.0f%% (x%.2f)%s  push %.0f"),
 					*GetName(), *State, Vel.Size2D(), Vel.Z,
 					Move->GetFlapsRemaining(), Move->GoldenFeathers, Move->GetCoyoteTimeRemaining(),
-					Move->GetWetness() * 100.f, Move->GetPushVelocity().Size()));
+					Wetness ? Wetness->GetWetness() * 100.f : 0.f, Move->GetWetSpeedScale(),
+					(Wetness && Wetness->IsInWetZone()) ? TEXT(" IN ZONE") : TEXT(""),
+					Move->GetPushVelocity().Size()));
 		}
 	}
 }

@@ -11,13 +11,12 @@ class UHikeMovementComponent;
 /**
  *  A box-shaped field. Any Hike character whose capsule is inside it is
  *   - pushed along PushDirection at PushSpeed (carried like a conveyor, see UHikeMovementComponent::ApplyPush)
- *   - made wetter by WetnessPerSecond (leave at 0 for wind)
  *
  *  Add it to any actor, or drop an AHikePushVolume into the level. Typical setups:
- *   - river:     direction pointing downstream, speed 150, wetness 0.2
- *   - waterfall: direction (0,0,-1),            speed 600, wetness 0.5
- *   - puddle:    speed 0,                        wetness 0.1
- *   - gust:      direction across the path,     speed 300, wetness 0, PulsePeriod 6, PulseOnTime 1.5
+ *   - river:     direction pointing downstream, speed 150
+ *   - waterfall: direction (0,0,-1),            speed 600
+ *   - gust:      direction across the path,     speed 300, PulsePeriod 6, PulseOnTime 1.5
+ *  Wetness is not handled here: overlap an ANenWetZone (BP_NenWetZone) with the push volume for water.
  */
 UCLASS(ClassGroup=(Nen), meta=(BlueprintSpawnableComponent))
 class NEN_API UHikePushComponent : public UBoxComponent
@@ -47,10 +46,6 @@ public:
 	/** How long the push lasts at the start of each period (seconds). Only used when PulsePeriod > 0 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hike|Push", meta=(ClampMin=0, Units="s"))
 	float PulseOnTime = 1.5f;
-
-	/** Wetness added per second to a character inside the field (0.2 = soaked in 5 s). 0 = dry field such as wind */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hike|Wetness", meta=(ClampMin=0))
-	float WetnessPerSecond = 0.f;
 
 	UFUNCTION(BlueprintCallable, Category="Hike|Push")
 	void SetPushActive(bool bActive) { bPushActive = bActive; }
