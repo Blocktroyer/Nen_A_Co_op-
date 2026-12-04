@@ -6,16 +6,12 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "HikeMovementComponent.generated.h"
 
-class UHikePushComponent;
-
 /**
  *  Movement feel modelled on A Short Hike:
  *   - snappy, camera-relative ground movement with an optional run
  *   - variable-height jump (release early = short hop), coyote time, jump buffering
  *   - golden feathers: each one is a mid-air flap, all refilled on landing
  *   - hold jump while falling to glide
- *   - wetness: speed is scaled by the owner's UNenWetnessComponent (soaked by ANenWetZone)
- *   - push fields (UHikePushComponent): river current, waterfall, gust
  *
  *  All input intent travels to the server through saved-move compressed flags,
  *  so it is client-predicted and safe for online co-op as well as local play.
@@ -46,7 +42,7 @@ public:
 
 	/** Upward speed of a mid-air flap (ground jump uses JumpZVelocity) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hike|Jump", meta=(ClampMin=0, Units="cm/s"))
-	float FlapZVelocity = 700.f;
+	float FlapZVelocity = 650.f;
 
 	/** Releasing jump while rising multiplies upward speed by this (variable jump height) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hike|Jump", meta=(ClampMin=0, ClampMax=1))
@@ -105,7 +101,7 @@ public:
 
 	/** Horizontal top speed while gliding */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hike|Glide", meta=(ClampMin=0, Units="cm/s"))
-	float GlideSpeed = 850.f;
+	float GlideSpeed = 400.f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hike|Glide", meta=(ClampMin=0, ClampMax=1))
 	float GlideAirControl = 0.9f;
@@ -113,6 +109,20 @@ public:
 	/** Low braking keeps glide momentum when the stick is released */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hike|Glide", meta=(ClampMin=0, Units="cm/s"))
 	float GlideBrakingDeceleration = 150.f;
+
+	// ---------------------------------------------------------------- Currents (ANenPushZone)
+
+	/** How quickly the felt current follows the zones (1/s). Higher = snappier entering and leaving; 0 = instant. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hike|Current", meta=(ClampMin=0))
+	float CurrentBlendSpeed = 6.f;
+
+	/** An upward current faster than this lifts a walking hiker off the ground (an updraft) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hike|Current", meta=(ClampMin=0, Units="cm/s"))
+	float UpdraftLiftSpeed = 100.f;
+
+	/** The current the hiker is moving in right now (blended), in cm/s */
+	UFUNCTION(BlueprintPure, Category="Hike|Current")
+	FVector GetCurrentVelocity() const { return CurrentVelocity; }
 
 	// ---------------------------------------------------------------- Input intent (set by the player controller via the character)
 
@@ -137,25 +147,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Hike")
 	void SetGoldenFeathers(int32 NewCount);
 
-	/** Current speed multiplier from the owner's UNenWetnessComponent (1 = dry, or no wetness component) */
-	UFUNCTION(BlueprintPure, Category="Hike|Wetness")
-	float GetWetSpeedScale() const;
-
-	/** Sum of every active push field the character is inside, in world space (cm/s) */
-	UFUNCTION(BlueprintPure, Category="Hike|Push")
-	FVector GetPushVelocity() const;
-
-	// ---------------------------------------------------------------- Push fields (called by UHikePushComponent on overlap)
-
-	void AddPushField(UHikePushComponent* Field);
-	void RemovePushField(UHikePushComponent* Field);
-
 	// ---------------------------------------------------------------- UCharacterMovementComponent
 
 	virtual void BeginPlay() override;
 	virtual void UpdateCharacterStateBeforeMovement(float DeltaSeconds) override;
-	virtual void UpdateCharacterStateAfterMovement(float DeltaSeconds) override;
 	virtual float GetMaxSpeed() const override;
+	virtual void CalcVelocity(float DeltaTime, float Friction, bool bFluid, float BrakingDeceleration) override;
 	virtual float GetGravityZ() const override;
 	virtual FVector NewFallVelocity(const FVector& InitialVelocity, const FVector& Gravity, float DeltaTime) const override;
 	virtual FNetworkPredictionData_Client* GetPredictionData_Client() const override;
@@ -170,7 +167,6 @@ private:
 	bool TryJump();
 	void PerformJump(bool bIsFlap);
 	void SetGliding(bool bNewGliding);
-	void ApplyPush(float DeltaSeconds);
 
 	// input intent (replicated as compressed flags)
 	bool bJumpHeld = false;
@@ -183,12 +179,19 @@ private:
 	bool bJumpRising = false;
 	float JumpRiseTime = 0.f;
 	bool bIsGliding = false;
+	FVector CurrentVelocity = FVector::ZeroVector;   // blended current from overlapping push zones
+
+	// recomputed from the zones every move (not saved)
+	float CurrentAirAcceleration = 0.f;
+
+	// Read the overlapping push zones and blend CurrentVelocity toward their total
+	void UpdateCurrent(float DeltaSeconds);
 
 	// local-only
 	float JumpBufferRemaining = 0.f;
 
-	// push fields the capsule currently overlaps (kept up to date by overlap events on each machine)
-	TArray<TWeakObjectPtr<UHikePushComponent>> PushFields;
+	// speed before wetness is applied
+	float GetBaseMaxSpeed() const;
 
 	// owner's wetness, found in BeginPlay (null if the owner has none)
 	UPROPERTY(Transient)
@@ -227,6 +230,7 @@ public:
 	int32 SavedFlapsRemaining = 0;
 	float SavedCoyoteTime = 0.f;
 	float SavedJumpRiseTime = 0.f;
+	FVector SavedCurrentVelocity = FVector::ZeroVector;
 };
 
 class FNetworkPredictionData_Client_Hike : public FNetworkPredictionData_Client_Character

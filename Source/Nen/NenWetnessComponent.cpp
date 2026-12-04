@@ -8,12 +8,10 @@ UNenWetnessComponent::UNenWetnessComponent()
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.bStartWithTickEnabled = false;   // woken by EnterZone / AddWetness
 
-	// default (tuned on main's BP_HikeCharacter): a quick drop to ~41% speed by 11.6% wet,
-	// then linearly down to a stop when soaked
+	// default: full speed when dry, linearly down to a stop when soaked
 	FRichCurve* Curve = WetSpeedCurve.GetRichCurve();
-	Curve->SetKeyInterpMode(Curve->AddKey(0.f, 1.f), RCIM_Linear);
-	Curve->SetKeyInterpMode(Curve->AddKey(0.1157389f, 0.4116334f), RCIM_Linear);
-	Curve->SetKeyInterpMode(Curve->AddKey(1.f, 0.f), RCIM_Linear);
+	Curve->AddKey(0.f, 1.f);
+	Curve->AddKey(1.f, 0.f);
 }
 
 void UNenWetnessComponent::TickComponent(float DeltaTime, ELevelTick TickType,

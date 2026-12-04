@@ -70,7 +70,7 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Wetness", meta=(ClampMin=0, ClampMax=5))
 	float DryDelay = 0.7f;
 
-	/** Speed multiplier (Y) by wetness (X, 0..1). Default: 1 at 0, 0.41 at 0.116, 0 at 1 (linear between). */
+	/** Speed multiplier (Y) by wetness (X, 0..1). Defaults to a straight line from 1 down to 0. */
 	UPROPERTY(EditAnywhere, Category="Wetness")
 	FRuntimeFloatCurve WetSpeedCurve;
 

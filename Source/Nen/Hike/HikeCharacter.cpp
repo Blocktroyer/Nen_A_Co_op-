@@ -75,13 +75,22 @@ void AHikeCharacter::Tick(float DeltaSeconds)
 				: Move->IsFalling() ? TEXT("AIR")
 				: Move->IsRunning() ? TEXT("RUN") : TEXT("WALK");
 
+			// wetness 0..1, then the speed multiplier it gives; "IN ZONE" while it can't dry, "SOAKED" at 1
+			const FString WetText = Wetness
+				? FString::Printf(TEXT("  wet %.2f (x%.2f)%s%s"), Wetness->GetWetness(), Wetness->GetSpeedMultiplier(),
+					Wetness->IsInWetZone() ? TEXT(" IN ZONE") : TEXT(""),
+					Wetness->IsSoaked() ? TEXT(" SOAKED") : TEXT(""))
+				: FString();
+
+			const FVector Current = Move->GetCurrentVelocity();
+			const FString CurrentText = Current.IsZero() ? FString()
+				: FString::Printf(TEXT("  current %.0f (up %.0f)"), Current.Size2D(), Current.Z);
+
 			GEngine->AddOnScreenDebugMessage(static_cast<uint64>(GetUniqueID()), 0.f, FColor::Cyan,
-				FString::Printf(TEXT("[%s] %s  speed %.0f  velZ %.0f  feathers %d/%d  coyote %.2f  wet %.0f%% (x%.2f)%s  push %.0f"),
+				FString::Printf(TEXT("[%s] %s  speed %.0f  velZ %.0f  feathers %d/%d  coyote %.2f%s%s"),
 					*GetName(), *State, Vel.Size2D(), Vel.Z,
 					Move->GetFlapsRemaining(), Move->GoldenFeathers, Move->GetCoyoteTimeRemaining(),
-					Wetness ? Wetness->GetWetness() * 100.f : 0.f, Move->GetWetSpeedScale(),
-					(Wetness && Wetness->IsInWetZone()) ? TEXT(" IN ZONE") : TEXT(""),
-					Move->GetPushVelocity().Size()));
+					*WetText, *CurrentText));
 		}
 	}
 }
