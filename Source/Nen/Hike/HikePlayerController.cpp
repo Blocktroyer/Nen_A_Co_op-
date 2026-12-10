@@ -55,7 +55,12 @@ void AHikePlayerController::Interact()
 {
 	if (UNenInteractableComponent* Interactable = GetBestInteractable())
 	{
+		UE_LOG(LogNen, Log, TEXT("Interact: %s (%s)"), *GetNameSafe(Interactable->GetOwner()), *Interactable->Prompt.ToString());
 		Interactable->Interact(GetPawn());
+	}
+	else
+	{
+		UE_LOG(LogNen, Log, TEXT("Interact: nothing in range"));
 	}
 }
 

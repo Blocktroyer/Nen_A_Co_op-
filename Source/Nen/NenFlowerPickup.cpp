@@ -4,6 +4,7 @@
 #include "NenFlowerSubsystem.h"
 #include "NenInteractableComponent.h"
 #include "NenWiggleComponent.h"
+#include "Nen.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
@@ -76,12 +77,19 @@ void ANenFlowerPickup::HandleInteracted(AActor* Interactor)
 {
 	UGameInstance* GameInstance = GetGameInstance();
 	UNenFlowerSubsystem* Flowers = GameInstance ? GameInstance->GetSubsystem<UNenFlowerSubsystem>() : nullptr;
-	if (!Flowers || FlowerId.IsNone())
+	if (!Flowers)
 	{
+		UE_LOG(LogNen, Warning, TEXT("%s: no flower subsystem, can't pick"), *GetName());
+		return;
+	}
+	if (FlowerId.IsNone())
+	{
+		UE_LOG(LogNen, Warning, TEXT("%s: Flower Id isn't set, can't pick. Choose one in its Details panel."), *GetName());
 		return;
 	}
 
 	const FNenFlowerItem Item = Flowers->AddPickedFlower(FlowerId, Color);
+	UE_LOG(LogNen, Log, TEXT("Picked %s"), *UNenFlowerSubsystem::GetFlowerDisplayName(FlowerId, Color).ToString());
 
 	// Hide only the flower: the plant (leaves, pads) stays. Not destroyed, so OnPicked can play effects here.
 	Interactable->bEnabled = false;
