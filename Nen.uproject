@@ -38,6 +38,10 @@
 		{
 			"Name": "Water",
 			"Enabled": true
+		},
+		{
+			"Name": "Black_Eye",
+			"Enabled": true
 		}
 	]
 }
