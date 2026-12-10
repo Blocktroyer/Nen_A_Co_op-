@@ -13,7 +13,7 @@ class UStaticMeshComponent;
 
 /**
  *  Place one, choose its Flower Id from the dropdown (rows of the flower table), and the mesh
- *  comes from the table. It rolls a random colour (red or blue) when it spawns, and tints
+ *  comes from the table. It rolls a random colour (red, blue or white) when it spawns, and tints
  *  the mesh through the material's PetalColor parameter. Interacting adds that colour of flower
  *  to the player's inventory ("Red Lily") and hides it.
  */
@@ -60,7 +60,7 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Flower", meta=(GetOptions="GetFlowerIdOptions"))
 	FName FlowerId;
 
-	/** Roll red or blue when the flower spawns. Turn off to always use Color. */
+	/** Roll red, blue or white when the flower spawns. Turn off to always use Color. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Flower")
 	bool bRandomColor = true;
 

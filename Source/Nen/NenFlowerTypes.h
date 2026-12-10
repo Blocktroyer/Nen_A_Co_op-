@@ -15,13 +15,16 @@ enum class ENenFlowerColor : uint8
 {
 	Red,
 	Blue,
+	White,
+
+	Count UMETA(Hidden)   // keep last: number of colours
 };
 
 namespace NenFlowerColor
 {
-	/** "red" / "blue": how a colour is stored in letters */
+	/** "red" / "blue" / "white": how a colour is stored in letters */
 	NEN_API FString ToString(ENenFlowerColor Color);
-	/** Unknown or empty text is Red, so older letters (or old white/yellow flowers) still load */
+	/** Unknown or empty text is Red, so older letters (or old yellow flowers) still load */
 	NEN_API ENenFlowerColor FromString(const FString& Text);
 	NEN_API ENenFlowerColor Random();
 }
@@ -43,7 +46,7 @@ struct FNenFlowerDefinition : public FTableRowBase
 	FText Description;
 
 	/**
-	 *  Optional extra text per colour (what a red tulip means vs a blue one), added after
+	 *  Optional extra text per colour (what a red tulip means vs a white one), added after
 	 *  Description as its own paragraph. Leave a colour out for Description alone. Use GetFlowerDescription.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Flower", meta=(MultiLine=true))
@@ -74,8 +77,9 @@ struct FNenFlowerDefinition : public FTableRowBase
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Flower")
 	TMap<ENenFlowerColor, FLinearColor> PetalTints = {
-		{ ENenFlowerColor::Red,  FLinearColor(0.78f, 0.08f, 0.10f) },
-		{ ENenFlowerColor::Blue, FLinearColor(0.18f, 0.32f, 0.85f) },
+		{ ENenFlowerColor::Red,   FLinearColor(0.78f, 0.08f, 0.10f) },
+		{ ENenFlowerColor::Blue,  FLinearColor(0.18f, 0.32f, 0.85f) },
+		{ ENenFlowerColor::White, FLinearColor(0.92f, 0.92f, 0.88f) },
 	};
 };
 

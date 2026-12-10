@@ -79,7 +79,7 @@ public:
 	UFUNCTION(BlueprintPure, Category="Nen|Flowers")
 	static TArray<FName> GetAllFlowerIds();
 
-	/** "Red" / "Blue" */
+	/** "Red" / "Blue" / "White" */
 	UFUNCTION(BlueprintPure, Category="Nen|Flowers")
 	static FText GetFlowerColorName(ENenFlowerColor Color);
 

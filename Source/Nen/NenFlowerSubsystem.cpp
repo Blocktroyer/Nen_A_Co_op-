@@ -139,6 +139,7 @@ FText UNenFlowerSubsystem::GetFlowerColorName(ENenFlowerColor Color)
 	switch (Color)
 	{
 	case ENenFlowerColor::Blue:   return NSLOCTEXT("Nen", "FlowerBlue", "Blue");
+	case ENenFlowerColor::White:  return NSLOCTEXT("Nen", "FlowerWhite", "White");
 	default:                      return NSLOCTEXT("Nen", "FlowerRed", "Red");
 	}
 }
@@ -301,12 +302,12 @@ namespace NenFlowerConsole
 
 	static FAutoConsoleCommandWithWorldAndArgs PickFlowerCmd(
 		TEXT("nen.PickFlower"),
-		TEXT("Add a picked flower to the inventory. Usage: nen.PickFlower Lily [red|blue] (random colour if left out)"),
+		TEXT("Add a picked flower to the inventory. Usage: nen.PickFlower Lily [red|blue|white] (random colour if left out)"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
 			if (Args.Num() < 1)
 			{
-				Print(TEXT("Usage: nen.PickFlower <FlowerId> [red|blue]   (IDs are the row names of the flower table)"), true);
+				Print(TEXT("Usage: nen.PickFlower <FlowerId> [red|blue|white]   (IDs are the row names of the flower table)"), true);
 				return;
 			}
 			if (UNenFlowerSubsystem* Flowers = GetFlowers(World))
