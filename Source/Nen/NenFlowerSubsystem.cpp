@@ -67,6 +67,18 @@ FNenFlowerItem UNenFlowerSubsystem::AddPickedFlower(FName FlowerId, ENenFlowerCo
 	return Item;
 }
 
+int32 UNenFlowerSubsystem::ClearPickedFlowers()
+{
+	const int32 Removed = Picked.Num();
+	Picked.Reset();
+	Save();
+	if (Removed > 0)
+	{
+		OnInventoryChanged.Broadcast();
+	}
+	return Removed;
+}
+
 void UNenFlowerSubsystem::SendLetter(const FString& To, const FString& Body, const FString& From,
                                      const TArray<FNenFlowerDraft>& Flowers, TFunction<void(bool, const FString&)> Done)
 {
@@ -330,6 +342,19 @@ namespace NenFlowerConsole
 				{
 					Print(Describe(Item));
 				}
+			}
+		}));
+
+	static FAutoConsoleCommandWithWorldAndArgs ClearFlowersCmd(
+		TEXT("nen.ClearFlowers"),
+		TEXT("Delete every picked flower from this window's local inventory. Received flowers come from mail and stay."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* World)
+		{
+			if (UNenFlowerSubsystem* Flowers = GetFlowers(World))
+			{
+				const int32 Removed = Flowers->ClearPickedFlowers();
+				Print(FString::Printf(TEXT("Cleared %d picked flower(s). %d received flower(s) remain (they come from mail)."),
+					Removed, Flowers->Received.Num()));
 			}
 		}));
 

@@ -59,6 +59,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Nen|Flowers")
 	FNenFlowerItem AddPickedFlower(FName FlowerId, ENenFlowerColor Color);
 
+	/** Delete every picked flower from the local inventory and save. Received flowers (from mail) stay. Returns how many were removed. */
+	UFUNCTION(BlueprintCallable, Category="Nen|Flowers")
+	int32 ClearPickedFlowers();
+
 	/**
 	 *  Send a letter with picked flowers attached, each with its own note.
 	 *  The flowers leave the inventory once the server accepts the letter.

@@ -18,6 +18,7 @@ Type these in the in-game console (`` ` `` key) while playing. Each command runs
 | `nen.ResetLogin` | Forgets this window's saved login; the next command signs in as a new player
 | `nen.PickFlower <FlowerId> [red\|blue\|white]` | Adds a picked flower to your inventory, in a random colour unless you name one (IDs are the flower table's row names)
 | `nen.SendFlower <FlowerId> [note]` | Sends your partner one of your picked flowers, with a note for it
+| `nen.ClearFlowers` | Deletes every picked flower from this window's local inventory (received flowers come from mail and stay)
 | `nen.Flowers` | Lists your picked flowers and the ones you've received (run `nen.Sync` first to load new mail)
 
 ### Testing two players
