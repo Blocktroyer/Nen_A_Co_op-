@@ -8,6 +8,7 @@
 
 class UInputAction;
 class UNenInteractableComponent;
+class UNenInteractPromptWidget;
 struct FInputActionValue;
 
 /**
@@ -26,11 +27,32 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Input")
 	void Interact();
 
-	/** Nearest enabled interactable overlapping the pawn, or null. Use it to show the prompt. */
+	/** Nearest enabled interactable overlapping the pawn, or null */
 	UFUNCTION(BlueprintPure, Category="Interaction")
 	UNenInteractableComponent* GetBestInteractable() const;
 
+	/**
+	 *  Hide the interact prompt (and keep it hidden) while true, e.g. during a cutscene.
+	 *  It also hides by itself while the mouse cursor is shown, so open menus need no extra call.
+	 */
+	UFUNCTION(BlueprintCallable, Category="Interaction")
+	void SetInteractPromptSuppressed(bool bSuppressed);
+
+	UFUNCTION(BlueprintPure, Category="Interaction")
+	UNenInteractPromptWidget* GetInteractPromptWidget() const { return InteractPrompt; }
+
 protected:
+
+	/** Widget Blueprint (parent class: Nen Interact Prompt Widget) shown near interactables */
+	UPROPERTY(EditAnywhere, Category="Interaction")
+	TSubclassOf<UNenInteractPromptWidget> InteractPromptClass;
+
+	/** How often to look for the nearest interactable, in seconds */
+	UPROPERTY(EditAnywhere, Category="Interaction", meta=(ClampMin="0.02", Units="s"))
+	float PromptUpdateInterval = 0.1f;
+
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	UPROPERTY(EditAnywhere, Category="Input|Actions")
 	UInputAction* MoveAction;
@@ -76,6 +98,15 @@ protected:
 private:
 
 	class AHikeCharacter* GetHikeCharacter() const;
+
+	void UpdateInteractPrompt();
+
+	UPROPERTY(Transient)
+	TObjectPtr<UNenInteractPromptWidget> InteractPrompt;
+
+	FTimerHandle PromptTimer;
+	bool bPromptSuppressed = false;
+	FString LastPromptState;
 
 	bool bRunToggledOn = false;
 

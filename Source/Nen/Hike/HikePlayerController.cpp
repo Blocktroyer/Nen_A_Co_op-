@@ -3,6 +3,9 @@
 #include "HikePlayerController.h"
 #include "HikeCharacter.h"
 #include "NenInteractableComponent.h"
+#include "NenInteractPromptWidget.h"
+#include "Blueprint/UserWidget.h"
+#include "TimerManager.h"
 #include "EnhancedInputComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "InputActionValue.h"
@@ -92,6 +95,79 @@ UNenInteractableComponent* AHikePlayerController::GetBestInteractable() const
 		}
 	}
 	return Best;
+}
+
+void AHikePlayerController::BeginPlay()
+{
+	Super::BeginPlay();
+
+	// Only the local player sees UI
+	if (!IsLocalPlayerController())
+	{
+		return;
+	}
+	if (!InteractPromptClass)
+	{
+		UE_LOG(LogNen, Warning, TEXT("%s: Interact Prompt Class isn't set in Class Defaults, so there's no interact prompt."), *GetName());
+		return;
+	}
+	InteractPrompt = CreateWidget<UNenInteractPromptWidget>(this, InteractPromptClass);
+	if (!InteractPrompt)
+	{
+		UE_LOG(LogNen, Warning, TEXT("%s: couldn't create %s"), *GetName(), *InteractPromptClass->GetName());
+		return;
+	}
+	UE_LOG(LogNen, Log, TEXT("%s: interact prompt %s created"), *GetName(), *InteractPrompt->GetName());
+	InteractPrompt->AddToPlayerScreen();
+	InteractPrompt->SetInteractAction(InteractAction);
+	GetWorldTimerManager().SetTimer(PromptTimer, this, &AHikePlayerController::UpdateInteractPrompt,
+		PromptUpdateInterval, /*bLoop*/ true);
+}
+
+void AHikePlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	GetWorldTimerManager().ClearTimer(PromptTimer);
+	if (InteractPrompt)
+	{
+		InteractPrompt->RemoveFromParent();
+		InteractPrompt = nullptr;
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+void AHikePlayerController::SetInteractPromptSuppressed(bool bSuppressed)
+{
+	bPromptSuppressed = bSuppressed;
+	UpdateInteractPrompt();
+}
+
+void AHikePlayerController::UpdateInteractPrompt()
+{
+	if (!InteractPrompt)
+	{
+		return;
+	}
+	// A shown cursor means a menu (mailbox, inventory) is open: no prompt over it
+	UNenInteractableComponent* Best = (bPromptSuppressed || bShowMouseCursor) ? nullptr : GetBestInteractable();
+	if (Best)
+	{
+		InteractPrompt->ShowPrompt(Best->Prompt);
+	}
+	else
+	{
+		InteractPrompt->HidePrompt();
+	}
+
+	// Log only when the reason changes, so the Output Log says why the prompt is or isn't there
+	const FString State = bPromptSuppressed ? TEXT("hidden: suppressed by Set Interact Prompt Suppressed")
+		: bShowMouseCursor ? TEXT("hidden: mouse cursor is shown (a menu is open?)")
+		: Best ? FString::Printf(TEXT("shown: %s (%s)"), *GetNameSafe(Best->GetOwner()), *Best->Prompt.ToString())
+		: TEXT("hidden: nothing in range");
+	if (State != LastPromptState)
+	{
+		LastPromptState = State;
+		UE_LOG(LogNen, Log, TEXT("Interact prompt %s"), *State);
+	}
 }
 
 void AHikePlayerController::OnUnPossess()
