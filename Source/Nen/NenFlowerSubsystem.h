@@ -79,7 +79,7 @@ public:
 	UFUNCTION(BlueprintPure, Category="Nen|Flowers")
 	static TArray<FName> GetAllFlowerIds();
 
-	/** "White" / "Red" / "Blue" */
+	/** "Red" / "Blue" */
 	UFUNCTION(BlueprintPure, Category="Nen|Flowers")
 	static FText GetFlowerColorName(ENenFlowerColor Color);
 
@@ -87,15 +87,19 @@ public:
 	UFUNCTION(BlueprintPure, Category="Nen|Flowers")
 	static FText GetFlowerDisplayName(FName FlowerId, ENenFlowerColor Color);
 
-	/** The flower's white UI icon (tint it with GetFlowerTint, or use SetFlowerIcon) */
+	/** The description for this colour of flower: Description, then its colour text as a new paragraph (if it has one) */
 	UFUNCTION(BlueprintPure, Category="Nen|Flowers")
-	static TSoftObjectPtr<UTexture2D> GetFlowerIcon(FName FlowerId);
+	static FText GetFlowerDescription(FName FlowerId, ENenFlowerColor Color);
 
-	/** The tint for this colour of flower: used on the model's petals and on the UI icon */
+	/** The icon for this colour of flower (its colour icon, or the flower's fallback Icon) */
+	UFUNCTION(BlueprintPure, Category="Nen|Flowers")
+	static TSoftObjectPtr<UTexture2D> GetFlowerIcon(FName FlowerId, ENenFlowerColor Color);
+
+	/** The petal tint for this colour of flower, used on the 3D model's material only */
 	UFUNCTION(BlueprintPure, Category="Nen|Flowers")
 	static FLinearColor GetFlowerTint(FName FlowerId, ENenFlowerColor Color);
 
-	/** Put this flower's icon on an Image widget, tinted for its colour. Use it for every flower icon in the UI. */
+	/** Put this colour of flower's icon on an Image widget, untinted. Use it for every flower icon in the UI. */
 	UFUNCTION(BlueprintCallable, Category="Nen|Flowers")
 	static void SetFlowerIcon(UImage* Image, FName FlowerId, ENenFlowerColor Color);
 

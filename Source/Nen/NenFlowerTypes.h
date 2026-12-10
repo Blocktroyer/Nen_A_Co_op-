@@ -13,16 +13,15 @@ class UTexture2D;
 UENUM(BlueprintType)
 enum class ENenFlowerColor : uint8
 {
-	White,
 	Red,
 	Blue,
 };
 
 namespace NenFlowerColor
 {
-	/** "white" / "red" / "blue": how a colour is stored in letters */
+	/** "red" / "blue": how a colour is stored in letters */
 	NEN_API FString ToString(ENenFlowerColor Color);
-	/** Unknown or empty text is White, so older letters without a colour still load */
+	/** Unknown or empty text is Red, so older letters (or old white/yellow flowers) still load */
 	NEN_API ENenFlowerColor FromString(const FString& Text);
 	NEN_API ENenFlowerColor Random();
 }
@@ -39,11 +38,22 @@ struct FNenFlowerDefinition : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Flower")
 	FText DisplayName;
 
-	/** The flower's own description, shown in the inventory */
+	/** The flower's own description, shown in the inventory for any colour without its own */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Flower", meta=(MultiLine=true))
 	FText Description;
 
-	/** UI icon, drawn in white: tinted with PetalTints for each colour (see UNenFlowerSubsystem::SetFlowerIcon) */
+	/**
+	 *  Optional extra text per colour (what a red tulip means vs a blue one), added after
+	 *  Description as its own paragraph. Leave a colour out for Description alone. Use GetFlowerDescription.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Flower", meta=(MultiLine=true))
+	TMap<ENenFlowerColor, FText> ColorDescriptions;
+
+	/** UI icon for each colour, drawn in that colour (never tinted). Use SetFlowerIcon / GetFlowerIcon. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Flower")
+	TMap<ENenFlowerColor, TSoftObjectPtr<UTexture2D>> ColorIcons;
+
+	/** Used for any colour missing from ColorIcons (optional) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Flower")
 	TSoftObjectPtr<UTexture2D> Icon;
 
@@ -59,14 +69,13 @@ struct FNenFlowerDefinition : public FTableRowBase
 	TSoftObjectPtr<UStaticMesh> PlantMesh;
 
 	/**
-	 *  The tint for each colour, used twice: on the model (its material's "PetalColor" vector
-	 *  parameter) and on the white UI icon. Defaults suit most flowers; change them per flower.
+	 *  The petal tint for each colour, sent to the model's material ("PetalColor" vector parameter).
+	 *  Only the 3D model uses it; icons have their own colours. Change them per flower.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Flower")
 	TMap<ENenFlowerColor, FLinearColor> PetalTints = {
-		{ ENenFlowerColor::White, FLinearColor(0.92f, 0.92f, 0.88f) },
-		{ ENenFlowerColor::Red,   FLinearColor(0.78f, 0.08f, 0.10f) },
-		{ ENenFlowerColor::Blue,  FLinearColor(0.18f, 0.32f, 0.85f) },
+		{ ENenFlowerColor::Red,  FLinearColor(0.78f, 0.08f, 0.10f) },
+		{ ENenFlowerColor::Blue, FLinearColor(0.18f, 0.32f, 0.85f) },
 	};
 };
 
@@ -85,7 +94,7 @@ struct FNenFlowerItem
 	FName FlowerId;
 
 	UPROPERTY(BlueprintReadOnly, Category="Flower")
-	ENenFlowerColor Color = ENenFlowerColor::White;
+	ENenFlowerColor Color = ENenFlowerColor::Red;
 
 	/** True if it came in a letter; the From / Note / LetterId fields are only set then */
 	UPROPERTY(BlueprintReadOnly, Category="Flower")

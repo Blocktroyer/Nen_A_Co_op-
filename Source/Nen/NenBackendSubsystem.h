@@ -31,7 +31,7 @@ struct FNenAttachment
 	GENERATED_BODY()
 	// Row name in the flower table (Project Settings -> Nen)
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Nen|Mail") FName FlowerId;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Nen|Mail") ENenFlowerColor Color = ENenFlowerColor::White;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Nen|Mail") ENenFlowerColor Color = ENenFlowerColor::Red;
 	// What the sender wrote alongside this flower
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Nen|Mail") FString Note;
 };

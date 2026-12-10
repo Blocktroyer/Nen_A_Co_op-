@@ -6,17 +6,15 @@ FString NenFlowerColor::ToString(ENenFlowerColor Color)
 {
 	switch (Color)
 	{
-	case ENenFlowerColor::Red:  return TEXT("red");
-	case ENenFlowerColor::Blue: return TEXT("blue");
-	default:                    return TEXT("white");
+	case ENenFlowerColor::Blue:   return TEXT("blue");
+	default:                      return TEXT("red");
 	}
 }
 
 ENenFlowerColor NenFlowerColor::FromString(const FString& Text)
 {
-	if (Text.Equals(TEXT("red"), ESearchCase::IgnoreCase))  { return ENenFlowerColor::Red; }
-	if (Text.Equals(TEXT("blue"), ESearchCase::IgnoreCase)) { return ENenFlowerColor::Blue; }
-	return ENenFlowerColor::White;
+	if (Text.Equals(TEXT("blue"), ESearchCase::IgnoreCase))   { return ENenFlowerColor::Blue; }
+	return ENenFlowerColor::Red;
 }
 
 ENenFlowerColor NenFlowerColor::Random()

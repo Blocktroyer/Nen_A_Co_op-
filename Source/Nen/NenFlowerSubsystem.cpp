@@ -138,9 +138,8 @@ FText UNenFlowerSubsystem::GetFlowerColorName(ENenFlowerColor Color)
 {
 	switch (Color)
 	{
-	case ENenFlowerColor::Red:  return NSLOCTEXT("Nen", "FlowerRed", "Red");
-	case ENenFlowerColor::Blue: return NSLOCTEXT("Nen", "FlowerBlue", "Blue");
-	default:                    return NSLOCTEXT("Nen", "FlowerWhite", "White");
+	case ENenFlowerColor::Blue:   return NSLOCTEXT("Nen", "FlowerBlue", "Blue");
+	default:                      return NSLOCTEXT("Nen", "FlowerRed", "Red");
 	}
 }
 
@@ -152,10 +151,34 @@ FText UNenFlowerSubsystem::GetFlowerDisplayName(FName FlowerId, ENenFlowerColor 
 	return FText::Format(NSLOCTEXT("Nen", "ColoredFlower", "{0} {1}"), GetFlowerColorName(Color), Name);
 }
 
-TSoftObjectPtr<UTexture2D> UNenFlowerSubsystem::GetFlowerIcon(FName FlowerId)
+FText UNenFlowerSubsystem::GetFlowerDescription(FName FlowerId, ENenFlowerColor Color)
 {
 	FNenFlowerDefinition Definition;
-	return FindFlowerDefinition(FlowerId, Definition) ? Definition.Icon : nullptr;
+	if (!FindFlowerDefinition(FlowerId, Definition))
+	{
+		return FText::GetEmpty();
+	}
+	const FText* ColorDescription = Definition.ColorDescriptions.Find(Color);
+	if (!ColorDescription || ColorDescription->IsEmpty())
+	{
+		return Definition.Description;
+	}
+	if (Definition.Description.IsEmpty())
+	{
+		return *ColorDescription;
+	}
+	return FText::Format(NSLOCTEXT("Nen", "FlowerDescriptionWithColor", "{0}\n\n{1}"), Definition.Description, *ColorDescription);
+}
+
+TSoftObjectPtr<UTexture2D> UNenFlowerSubsystem::GetFlowerIcon(FName FlowerId, ENenFlowerColor Color)
+{
+	FNenFlowerDefinition Definition;
+	if (!FindFlowerDefinition(FlowerId, Definition))
+	{
+		return nullptr;
+	}
+	const TSoftObjectPtr<UTexture2D>* ColorIcon = Definition.ColorIcons.Find(Color);
+	return ColorIcon && !ColorIcon->IsNull() ? *ColorIcon : Definition.Icon;
 }
 
 void UNenFlowerSubsystem::SetFlowerIcon(UImage* Image, FName FlowerId, ENenFlowerColor Color)
@@ -165,11 +188,11 @@ void UNenFlowerSubsystem::SetFlowerIcon(UImage* Image, FName FlowerId, ENenFlowe
 		return;
 	}
 	// Icons are small; loading on demand keeps the table from pulling every icon into memory at once
-	if (UTexture2D* Icon = GetFlowerIcon(FlowerId).LoadSynchronous())
+	if (UTexture2D* Icon = GetFlowerIcon(FlowerId, Color).LoadSynchronous())
 	{
 		Image->SetBrushFromTexture(Icon);
 	}
-	Image->SetColorAndOpacity(GetFlowerTint(FlowerId, Color));
+	Image->SetColorAndOpacity(FLinearColor::White);   // icons are drawn in their own colours
 }
 
 FLinearColor UNenFlowerSubsystem::GetFlowerTint(FName FlowerId, ENenFlowerColor Color)
@@ -278,12 +301,12 @@ namespace NenFlowerConsole
 
 	static FAutoConsoleCommandWithWorldAndArgs PickFlowerCmd(
 		TEXT("nen.PickFlower"),
-		TEXT("Add a picked flower to the inventory. Usage: nen.PickFlower Lily [white|red|blue] (random colour if left out)"),
+		TEXT("Add a picked flower to the inventory. Usage: nen.PickFlower Lily [red|blue] (random colour if left out)"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
 			if (Args.Num() < 1)
 			{
-				Print(TEXT("Usage: nen.PickFlower <FlowerId> [white|red|blue]   (IDs are the row names of the flower table)"), true);
+				Print(TEXT("Usage: nen.PickFlower <FlowerId> [red|blue]   (IDs are the row names of the flower table)"), true);
 				return;
 			}
 			if (UNenFlowerSubsystem* Flowers = GetFlowers(World))

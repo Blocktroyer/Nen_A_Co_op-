@@ -16,7 +16,7 @@ Type these in the in-game console (`` ` `` key) while playing. Each command runs
 | `nen.Sync` | Applies your partner's world events, prints every stream flow, then shows new letters and marks them read
 | `nen.Status` | Shows which player this window is signed in as, and its world state
 | `nen.ResetLogin` | Forgets this window's saved login; the next command signs in as a new player
-| `nen.PickFlower <FlowerId> [white\|red\|blue]` | Adds a picked flower to your inventory, in a random colour unless you name one (IDs are the flower table's row names)
+| `nen.PickFlower <FlowerId> [red\|blue]` | Adds a picked flower to your inventory, in a random colour unless you name one (IDs are the flower table's row names)
 | `nen.SendFlower <FlowerId> [note]` | Sends your partner one of your picked flowers, with a note for it
 | `nen.Flowers` | Lists your picked flowers and the ones you've received (run `nen.Sync` first to load new mail)
 
