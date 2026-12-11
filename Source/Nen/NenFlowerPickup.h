@@ -38,9 +38,29 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Flower")
 	void SetColor(ENenFlowerColor NewColor);
 
+	/** Save key for one-time pickups: "<map>.<actor name>" (same in the editor, PIE and builds) */
+	UFUNCTION(BlueprintPure, Category="Flower")
+	FString GetPickupKey() const;
+
+	/** Put a picked flower back: shown, its effects running again and pickable (nen.ResetLevel uses this) */
+	UFUNCTION(BlueprintCallable, Category="Flower")
+	virtual void ResetPickup();
+
+	UFUNCTION(BlueprintPure, Category="Flower")
+	bool IsPicked() const { return bPicked; }
+
 protected:
 
 	virtual void BeginPlay() override;
+
+	/**
+	 *  The player pressed interact on this flower. The base version picks it straight away (Complete Pick).
+	 *  Subclasses override it to do something first, like the golden flower's cutscene.
+	 */
+	virtual void BeginPick(AActor* Picker);
+
+	/** Add the flower to the inventory, hide it and fire On Picked. Returns false if it couldn't be picked. */
+	bool CompletePick(AActor* Picker);
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Flower")
 	TObjectPtr<UStaticMeshComponent> Mesh;
@@ -60,7 +80,7 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Flower", meta=(GetOptions="GetFlowerIdOptions"))
 	FName FlowerId;
 
-	/** Roll red, blue or white when the flower spawns. Turn off to always use Color. */
+	/** Roll red, blue or white when the flower spawns (never gold). Turn off to always use Color. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Flower")
 	bool bRandomColor = true;
 
@@ -72,9 +92,23 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Flower")
 	FName PetalColorParameter = TEXT("PetalColor");
 
+	/**
+	 *  Tint the petals with the colour's Petal Tint. Off for golden flowers, whose gold material is set
+	 *  in their Blueprint (Mesh -> Materials) and left as it is.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Flower")
+	bool bTintMaterial = true;
+
 	/** Use the meshes from the flower table. Turn off to set Mesh and Plant Mesh by hand. */
 	UPROPERTY(EditAnywhere, Category="Flower")
 	bool bUseTableMesh = true;
+
+	/**
+	 *  Once picked, stays gone for good (saved with the inventory) instead of coming back when the
+	 *  level reloads. On for golden flowers. nen.ClearFlowers brings them back.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Flower")
+	bool bRemoveOnceCollected = false;
 
 	/** Picked: called after the flower is added to the inventory (play a sound, a sparkle...) */
 	UFUNCTION(BlueprintImplementableEvent, Category="Flower")
@@ -90,4 +124,15 @@ private:
 
 	// Tint the mesh and set "Pick Red Lily" for the current FlowerId and Color
 	void ApplyColor();
+
+	// Hide the flower and everything on it (particles, lights, sounds...) except the plant, which
+	// stays in the world, and stop it being interactable. ResetPickup undoes it.
+	void HideFlower();
+
+	bool bPicked = false;
+	FTransform StartTransform;   // where it stood at BeginPlay (cutscenes may move or shrink it)
+
+	// What HideFlower switched off, so ResetPickup turns back on exactly those
+	TArray<TWeakObjectPtr<USceneComponent>> HiddenByPick;
+	TArray<TWeakObjectPtr<UActorComponent>> DeactivatedByPick;
 };

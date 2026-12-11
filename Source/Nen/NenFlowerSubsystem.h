@@ -17,6 +17,8 @@ class UNenInventorySave : public USaveGame
 public:
 	UPROPERTY() int32 Version = 1;
 	UPROPERTY() TArray<FNenFlowerItem> Picked;
+	// Pickups that stay gone once picked (golden flowers), as "<map>.<actor name>"
+	UPROPERTY() TArray<FString> CollectedPickups;
 };
 
 class UImage;
@@ -59,9 +61,33 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Nen|Flowers")
 	FNenFlowerItem AddPickedFlower(FName FlowerId, ENenFlowerColor Color);
 
-	/** Delete every picked flower from the local inventory and save. Received flowers (from mail) stay. Returns how many were removed. */
+	/**
+	 *  Delete every picked flower from the local inventory, forget which one-time pickups (golden
+	 *  flowers) were collected so they come back, and save. Received flowers (from mail) stay.
+	 *  Returns how many flowers were removed.
+	 */
 	UFUNCTION(BlueprintCallable, Category="Nen|Flowers")
 	int32 ClearPickedFlowers();
+
+	/**
+	 *  Undo golden flower pickups: remove picked Gold flowers from the inventory, forget which one-time
+	 *  pickups were collected, and save. Received Gold flowers (gifts in mail) stay.
+	 *  Returns how many were removed. nen.ResetLevel calls this and puts the pickups back in the level.
+	 */
+	UFUNCTION(BlueprintCallable, Category="Nen|Flowers")
+	int32 ResetGoldenFlowers();
+
+	/** Gold flowers held (Golden Tulip, Golden Lotus...), picked + received: the number of mid-air flaps */
+	UFUNCTION(BlueprintPure, Category="Nen|Flowers")
+	int32 GetGoldenFlowerCount() const;
+
+	/** Has this one-time pickup (see NenFlowerPickup's Remove Once Collected) been picked already? */
+	UFUNCTION(BlueprintPure, Category="Nen|Flowers")
+	bool IsPickupCollected(const FString& PickupKey) const;
+
+	/** Remember that a one-time pickup was picked, so it stays gone after a reload */
+	UFUNCTION(BlueprintCallable, Category="Nen|Flowers")
+	void MarkPickupCollected(const FString& PickupKey);
 
 	/**
 	 *  Send a letter with picked flowers attached, each with its own note.
@@ -83,7 +109,7 @@ public:
 	UFUNCTION(BlueprintPure, Category="Nen|Flowers")
 	static TArray<FName> GetAllFlowerIds();
 
-	/** "Red" / "Blue" / "White" */
+	/** "Red" / "Blue" / "White" / "Golden" */
 	UFUNCTION(BlueprintPure, Category="Nen|Flowers")
 	static FText GetFlowerColorName(ENenFlowerColor Color);
 
@@ -117,4 +143,5 @@ private:
 	void Save() const;
 
 	FString SaveSlot;
+	TArray<FString> CollectedPickups;
 };

@@ -30,7 +30,7 @@ UHikeMovementComponent::UHikeMovementComponent()
 void UHikeMovementComponent::BeginPlay()
 {
 	Super::BeginPlay();
-	FlapsRemaining = GoldenFeathers;
+	FlapsRemaining = GoldenFlowers;
 	WetnessComponent = GetOwner() ? GetOwner()->FindComponentByClass<UNenWetnessComponent>() : nullptr;
 }
 
@@ -51,16 +51,16 @@ void UHikeMovementComponent::SetRunInput(bool bPressed)
 	bWantsToRun = bPressed;
 }
 
-void UHikeMovementComponent::SetGoldenFeathers(int32 NewCount)
+void UHikeMovementComponent::SetGoldenFlowers(int32 NewCount)
 {
-	GoldenFeathers = FMath::Max(0, NewCount);
+	GoldenFlowers = FMath::Max(0, NewCount);
 	if (IsMovingOnGround())
 	{
-		FlapsRemaining = GoldenFeathers;
+		FlapsRemaining = GoldenFlowers;
 	}
 	else
 	{
-		FlapsRemaining = FMath::Min(FlapsRemaining, GoldenFeathers);
+		FlapsRemaining = FMath::Min(FlapsRemaining, GoldenFlowers);
 	}
 }
 
@@ -173,7 +173,7 @@ bool UHikeMovementComponent::TryJump()
 		return true;
 	}
 
-	// in the air with no feathers: keep the press buffered (lands -> jumps), and holding it glides
+	// in the air with no golden flowers: keep the press buffered (lands -> jumps), and holding it glides
 	return false;
 }
 
@@ -237,8 +237,8 @@ void UHikeMovementComponent::OnMovementModeChanged(EMovementMode PreviousMovemen
 	}
 	else if (IsMovingOnGround())
 	{
-		// landed: feathers come back
-		FlapsRemaining = GoldenFeathers;
+		// landed: golden flower flaps come back
+		FlapsRemaining = GoldenFlowers;
 		CoyoteTimeRemaining = 0.f;
 		bJumpRising = false;
 		SetGliding(false);

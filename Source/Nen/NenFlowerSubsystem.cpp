@@ -2,6 +2,8 @@
 
 #include "NenFlowerSubsystem.h"
 #include "NenSettings.h"
+#include "NenFlowerPickup.h"
+#include "EngineUtils.h"
 #include "Algo/Compare.h"
 #include "Components/Image.h"
 #include "Engine/Texture2D.h"
@@ -28,6 +30,7 @@ void UNenFlowerSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	if (const UNenInventorySave* Loaded = Cast<UNenInventorySave>(UGameplayStatics::LoadGameFromSlot(SaveSlot, 0)))
 	{
 		Picked = Loaded->Picked;
+		CollectedPickups = Loaded->CollectedPickups;
 	}
 
 	if (Backend)
@@ -71,10 +74,26 @@ int32 UNenFlowerSubsystem::ClearPickedFlowers()
 {
 	const int32 Removed = Picked.Num();
 	Picked.Reset();
+	CollectedPickups.Reset();   // one-time pickups come back on the next level load
 	Save();
 	if (Removed > 0)
 	{
 		OnInventoryChanged.Broadcast();
+	}
+	return Removed;
+}
+
+int32 UNenFlowerSubsystem::ResetGoldenFlowers()
+{
+	const int32 Removed = Picked.RemoveAll([](const FNenFlowerItem& Item)
+	{
+		return NenFlowerColor::IsGolden(Item.Color);
+	});
+	CollectedPickups.Reset();
+	Save();
+	if (Removed > 0)
+	{
+		OnInventoryChanged.Broadcast();   // the controller drops the flaps
 	}
 	return Removed;
 }
@@ -152,6 +171,7 @@ FText UNenFlowerSubsystem::GetFlowerColorName(ENenFlowerColor Color)
 	{
 	case ENenFlowerColor::Blue:   return NSLOCTEXT("Nen", "FlowerBlue", "Blue");
 	case ENenFlowerColor::White:  return NSLOCTEXT("Nen", "FlowerWhite", "White");
+	case ENenFlowerColor::Gold:   return NSLOCTEXT("Nen", "FlowerGold", "Golden");
 	default:                      return NSLOCTEXT("Nen", "FlowerRed", "Red");
 	}
 }
@@ -162,6 +182,33 @@ FText UNenFlowerSubsystem::GetFlowerDisplayName(FName FlowerId, ENenFlowerColor 
 	const FText Name = FindFlowerDefinition(FlowerId, Definition) && !Definition.DisplayName.IsEmpty()
 		? Definition.DisplayName : FText::FromName(FlowerId);
 	return FText::Format(NSLOCTEXT("Nen", "ColoredFlower", "{0} {1}"), GetFlowerColorName(Color), Name);
+}
+
+int32 UNenFlowerSubsystem::GetGoldenFlowerCount() const
+{
+	int32 Count = 0;
+	for (const TArray<FNenFlowerItem>* List : { &Picked, &Received })
+	{
+		for (const FNenFlowerItem& Item : *List)
+		{
+			Count += NenFlowerColor::IsGolden(Item.Color) ? 1 : 0;
+		}
+	}
+	return Count;
+}
+
+bool UNenFlowerSubsystem::IsPickupCollected(const FString& PickupKey) const
+{
+	return CollectedPickups.Contains(PickupKey);
+}
+
+void UNenFlowerSubsystem::MarkPickupCollected(const FString& PickupKey)
+{
+	if (!PickupKey.IsEmpty() && !CollectedPickups.Contains(PickupKey))
+	{
+		CollectedPickups.Add(PickupKey);
+		Save();
+	}
 }
 
 FText UNenFlowerSubsystem::GetFlowerDescription(FName FlowerId, ENenFlowerColor Color)
@@ -271,6 +318,7 @@ void UNenFlowerSubsystem::Save() const
 {
 	UNenInventorySave* SaveObj = Cast<UNenInventorySave>(UGameplayStatics::CreateSaveGameObject(UNenInventorySave::StaticClass()));
 	SaveObj->Picked = Picked;
+	SaveObj->CollectedPickups = CollectedPickups;
 	UGameplayStatics::SaveGameToSlot(SaveObj, SaveSlot, 0);
 }
 
@@ -314,18 +362,19 @@ namespace NenFlowerConsole
 
 	static FAutoConsoleCommandWithWorldAndArgs PickFlowerCmd(
 		TEXT("nen.PickFlower"),
-		TEXT("Add a picked flower to the inventory. Usage: nen.PickFlower Lily [red|blue|white] (random colour if left out)"),
+		TEXT("Add a picked flower to the inventory. Usage: nen.PickFlower Lily [red|blue|white|gold] (random colour if left out)"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
 			if (Args.Num() < 1)
 			{
-				Print(TEXT("Usage: nen.PickFlower <FlowerId> [red|blue|white]   (IDs are the row names of the flower table)"), true);
+				Print(TEXT("Usage: nen.PickFlower <FlowerId> [red|blue|white|gold]   (IDs are the row names of the flower table)"), true);
 				return;
 			}
 			if (UNenFlowerSubsystem* Flowers = GetFlowers(World))
 			{
+				const FName FlowerId(*Args[0]);
 				const ENenFlowerColor Color = Args.Num() > 1 ? NenFlowerColor::FromString(Args[1]) : NenFlowerColor::Random();
-				Print(TEXT("Picked:") + Describe(Flowers->AddPickedFlower(FName(*Args[0]), Color)));
+				Print(TEXT("Picked:") + Describe(Flowers->AddPickedFlower(FlowerId, Color)));
 			}
 		}));
 
@@ -337,7 +386,8 @@ namespace NenFlowerConsole
 			if (UNenFlowerSubsystem* Flowers = GetFlowers(World))
 			{
 				const TArray<FNenFlowerItem> All = Flowers->GetAllFlowers();
-				Print(FString::Printf(TEXT("Flowers: %d picked, %d received"), Flowers->Picked.Num(), Flowers->Received.Num()));
+				Print(FString::Printf(TEXT("Flowers: %d picked, %d received, %d golden (= flaps)"),
+					Flowers->Picked.Num(), Flowers->Received.Num(), Flowers->GetGoldenFlowerCount()));
 				for (const FNenFlowerItem& Item : All)
 				{
 					Print(Describe(Item));
@@ -347,15 +397,39 @@ namespace NenFlowerConsole
 
 	static FAutoConsoleCommandWithWorldAndArgs ClearFlowersCmd(
 		TEXT("nen.ClearFlowers"),
-		TEXT("Delete every picked flower from this window's local inventory. Received flowers come from mail and stay."),
+		TEXT("Delete every picked flower from this window's local inventory and let golden flowers respawn. Received flowers come from mail and stay."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* World)
 		{
 			if (UNenFlowerSubsystem* Flowers = GetFlowers(World))
 			{
 				const int32 Removed = Flowers->ClearPickedFlowers();
-				Print(FString::Printf(TEXT("Cleared %d picked flower(s). %d received flower(s) remain (they come from mail)."),
+				Print(FString::Printf(TEXT("Cleared %d picked flower(s); golden flowers respawn on the next level load. %d received flower(s) remain (they come from mail)."),
 					Removed, Flowers->Received.Num()));
 			}
+		}));
+
+	static FAutoConsoleCommandWithWorldAndArgs ResetLevelCmd(
+		TEXT("nen.ResetLevel"),
+		TEXT("Put every picked flower in this level back, and take the picked golden flowers out of the inventory so they can be picked again. Other flowers you picked stay in the inventory."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* World)
+		{
+			UNenFlowerSubsystem* Flowers = GetFlowers(World);
+			if (!Flowers || !World)
+			{
+				return;
+			}
+			const int32 Removed = Flowers->ResetGoldenFlowers();
+			int32 Restored = 0;
+			for (TActorIterator<ANenFlowerPickup> It(World); It; ++It)
+			{
+				if (It->IsPicked())
+				{
+					It->ResetPickup();
+					Restored += It->IsPicked() ? 0 : 1;   // a golden flower mid-cutscene stays picked
+				}
+			}
+			Print(FString::Printf(TEXT("Reset level: %d flower(s) back in the level, %d golden flower(s) removed from the inventory (%d flaps now)."),
+				Restored, Removed, Flowers->GetGoldenFlowerCount()));
 		}));
 
 	static FAutoConsoleCommandWithWorldAndArgs SendFlowerCmd(

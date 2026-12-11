@@ -48,7 +48,9 @@ public class Nen : ModuleRules
 			"JsonUtilities",
 			"DeveloperSettings",
 			"CommonUI",
-			"CommonInput"
+			"CommonInput",
+			"LevelSequence",
+			"MovieScene"
 		});
 
 		// Uncomment if you are using Slate UI

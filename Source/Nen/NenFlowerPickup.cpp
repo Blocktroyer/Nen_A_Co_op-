@@ -50,12 +50,31 @@ void ANenFlowerPickup::OnConstruction(const FTransform& Transform)
 void ANenFlowerPickup::BeginPlay()
 {
 	Super::BeginPlay();
+	StartTransform = GetActorTransform();
 	Interactable->OnInteracted.AddDynamic(this, &ANenFlowerPickup::HandleInteracted);
 	if (bRandomColor)
 	{
 		Color = NenFlowerColor::Random();
 	}
 	ApplyColor();
+
+	// Already picked in an earlier session: stay gone
+	if (bRemoveOnceCollected)
+	{
+		const UGameInstance* GameInstance = GetGameInstance();
+		const UNenFlowerSubsystem* Flowers = GameInstance ? GameInstance->GetSubsystem<UNenFlowerSubsystem>() : nullptr;
+		if (Flowers && Flowers->IsPickupCollected(GetPickupKey()))
+		{
+			HideFlower();
+		}
+	}
+}
+
+FString ANenFlowerPickup::GetPickupKey() const
+{
+	const UWorld* World = GetWorld();
+	const FString Map = World ? UWorld::RemovePIEPrefix(World->GetMapName()) : FString();
+	return Map + TEXT(".") + GetName();
 }
 
 void ANenFlowerPickup::SetColor(ENenFlowerColor NewColor)
@@ -67,36 +86,119 @@ void ANenFlowerPickup::SetColor(ENenFlowerColor NewColor)
 void ANenFlowerPickup::ApplyColor()
 {
 	// Creates a dynamic material instance on each material that has the parameter; others are left alone
-	Mesh->SetVectorParameterValueOnMaterials(PetalColorParameter,
-		FVector(UNenFlowerSubsystem::GetFlowerTint(FlowerId, Color)));
+	if (bTintMaterial)
+	{
+		Mesh->SetVectorParameterValueOnMaterials(PetalColorParameter,
+			FVector(UNenFlowerSubsystem::GetFlowerTint(FlowerId, Color)));
+	}
 	Interactable->Prompt = FText::Format(NSLOCTEXT("Nen", "PickFlower", "Pick {0}"),
 		UNenFlowerSubsystem::GetFlowerDisplayName(FlowerId, Color));
 }
 
 void ANenFlowerPickup::HandleInteracted(AActor* Interactor)
 {
+	BeginPick(Interactor);
+}
+
+void ANenFlowerPickup::BeginPick(AActor* Picker)
+{
+	CompletePick(Picker);
+}
+
+void ANenFlowerPickup::HideFlower()
+{
+	if (bPicked)
+	{
+		return;
+	}
+	bPicked = true;
+	Interactable->bEnabled = false;
+	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	// Everything except the plant (and the wiggle, which keeps the plant swaying): the flower mesh and
+	// whatever the Blueprint added, like a Niagara sparkle, a light or a looping sound
+	TInlineComponentArray<UActorComponent*> Components(this);
+	for (UActorComponent* Component : Components)
+	{
+		if (Component == PlantMesh || Component == Wiggle || Component == Interactable)
+		{
+			continue;
+		}
+		if (USceneComponent* Scene = Cast<USceneComponent>(Component); Scene && Scene->IsVisible())
+		{
+			Scene->SetVisibility(false, /*bPropagateToChildren*/ false);
+			HiddenByPick.Add(Scene);
+		}
+		if (Component->IsActive() && Component != Mesh)
+		{
+			Component->Deactivate();   // particles stop emitting, sounds stop
+			DeactivatedByPick.Add(Component);
+		}
+	}
+}
+
+void ANenFlowerPickup::ResetPickup()
+{
+	if (!bPicked)
+	{
+		return;
+	}
+	bPicked = false;
+	SetActorTransform(StartTransform);
+
+	for (const TWeakObjectPtr<USceneComponent>& Scene : HiddenByPick)
+	{
+		if (Scene.IsValid())
+		{
+			Scene->SetVisibility(true, /*bPropagateToChildren*/ false);
+		}
+	}
+	for (const TWeakObjectPtr<UActorComponent>& Component : DeactivatedByPick)
+	{
+		if (Component.IsValid())
+		{
+			Component->Activate(/*bReset*/ true);
+		}
+	}
+	HiddenByPick.Reset();
+	DeactivatedByPick.Reset();
+
+	Interactable->bEnabled = true;
+	if (bRandomColor)
+	{
+		Color = NenFlowerColor::Random();
+	}
+	ApplyColor();
+}
+
+bool ANenFlowerPickup::CompletePick(AActor* Picker)
+{
 	UGameInstance* GameInstance = GetGameInstance();
 	UNenFlowerSubsystem* Flowers = GameInstance ? GameInstance->GetSubsystem<UNenFlowerSubsystem>() : nullptr;
 	if (!Flowers)
 	{
 		UE_LOG(LogNen, Warning, TEXT("%s: no flower subsystem, can't pick"), *GetName());
-		return;
+		return false;
 	}
 	if (FlowerId.IsNone())
 	{
 		UE_LOG(LogNen, Warning, TEXT("%s: Flower Id isn't set, can't pick. Choose one in its Details panel."), *GetName());
-		return;
+		return false;
 	}
 
 	const FNenFlowerItem Item = Flowers->AddPickedFlower(FlowerId, Color);
 	UE_LOG(LogNen, Log, TEXT("Picked %s"), *UNenFlowerSubsystem::GetFlowerDisplayName(FlowerId, Color).ToString());
 
-	// Hide only the flower: the plant (leaves, pads) stays. Not destroyed, so OnPicked can play effects here.
-	Interactable->bEnabled = false;
-	Mesh->SetVisibility(false, /*bPropagateToChildren*/ false);
-	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	if (bRemoveOnceCollected)
+	{
+		Flowers->MarkPickupCollected(GetPickupKey());
+	}
 
-	OnPicked(Interactor, Item);
+	// Hide only the flower: the plant (leaves, pads) stays. Not destroyed, so OnPicked can play effects here.
+	HideFlower();
+
+	OnPicked(Picker, Item);
+	return true;
 }
 
 TArray<FName> ANenFlowerPickup::GetFlowerIdOptions() const

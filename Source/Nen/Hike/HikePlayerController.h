@@ -11,6 +11,8 @@ class UNenInteractableComponent;
 class UNenInteractPromptWidget;
 struct FInputActionValue;
 
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnNenContinuePressed);
+
 /**
  *  Turns player input into intent for an AHikeCharacter:
  *  camera-relative movement, look, jump (press/hold), run and interact.
@@ -41,6 +43,35 @@ public:
 	UFUNCTION(BlueprintPure, Category="Interaction")
 	UNenInteractPromptWidget* GetInteractPromptWidget() const { return InteractPrompt; }
 
+	// ---------------------------------------------------------------- cutscenes
+
+	/**
+	 *  Lock gameplay input for a cutscene: move, look, jump and run do nothing, the pawn stops,
+	 *  and Interact / Jump fire On Continue Pressed instead. Unlock with false.
+	 */
+	UFUNCTION(BlueprintCallable, Category="Cutscene")
+	void SetGameplayInputLocked(bool bLocked);
+
+	UFUNCTION(BlueprintPure, Category="Cutscene")
+	bool IsGameplayInputLocked() const { return bGameplayInputLocked; }
+
+	/**
+	 *  While input is locked, show the interact prompt with this text ("Continue") to say the game
+	 *  is waiting for a press. Empty text hides it.
+	 */
+	UFUNCTION(BlueprintCallable, Category="Cutscene")
+	void SetContinuePrompt(const FText& Prompt);
+
+	/** Interact or Jump pressed while gameplay input is locked */
+	UPROPERTY(BlueprintAssignable, Category="Cutscene")
+	FOnNenContinuePressed OnContinuePressed;
+
+	// ---------------------------------------------------------------- golden flowers
+
+	/** Set the pawn's flaps to the golden flowers in the inventory (called on possess and whenever the inventory changes) */
+	UFUNCTION(BlueprintCallable, Category="Golden Flowers")
+	void RefreshGoldenFlowers();
+
 protected:
 
 	/** Widget Blueprint (parent class: Nen Interact Prompt Widget) shown near interactables */
@@ -53,6 +84,7 @@ protected:
 
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void OnPossess(APawn* InPawn) override;
 
 	UPROPERTY(EditAnywhere, Category="Input|Actions")
 	UInputAction* MoveAction;
@@ -107,6 +139,14 @@ private:
 	FTimerHandle PromptTimer;
 	bool bPromptSuppressed = false;
 	FString LastPromptState;
+
+	bool bGameplayInputLocked = false;
+	FText ContinuePromptText;
+
+	UFUNCTION()
+	void HandleInventoryChanged();
+
+	void HandleContinuePressed();
 
 	bool bRunToggledOn = false;
 

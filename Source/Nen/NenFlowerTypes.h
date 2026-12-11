@@ -9,24 +9,31 @@
 class UStaticMesh;
 class UTexture2D;
 
-/** Every flower comes in one of these colours; pickups roll one at random when they spawn */
+/**
+ *  Every flower comes in one of these colours. Ordinary pickups roll red, blue or white at random;
+ *  Gold is the golden flower: only golden flower pickups make it, and each one held is a mid-air flap.
+ */
 UENUM(BlueprintType)
 enum class ENenFlowerColor : uint8
 {
 	Red,
 	Blue,
 	White,
+	Gold,
 
 	Count UMETA(Hidden)   // keep last: number of colours
 };
 
 namespace NenFlowerColor
 {
-	/** "red" / "blue" / "white": how a colour is stored in letters */
+	/** "red" / "blue" / "white" / "gold": how a colour is stored in letters */
 	NEN_API FString ToString(ENenFlowerColor Color);
 	/** Unknown or empty text is Red, so older letters (or old yellow flowers) still load */
 	NEN_API ENenFlowerColor FromString(const FString& Text);
+	/** Red, blue or white at random (never Gold) */
 	NEN_API ENenFlowerColor Random();
+	/** Gold flowers are golden flowers: each one held is a mid-air flap */
+	inline bool IsGolden(ENenFlowerColor Color) { return Color == ENenFlowerColor::Gold; }
 }
 
 /**
@@ -44,6 +51,8 @@ struct FNenFlowerDefinition : public FTableRowBase
 	/** The flower's own description, shown in the inventory for any colour without its own */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Flower", meta=(MultiLine=true))
 	FText Description;
+
+
 
 	/**
 	 *  Optional extra text per colour (what a red tulip means vs a white one), added after
@@ -74,6 +83,7 @@ struct FNenFlowerDefinition : public FTableRowBase
 	/**
 	 *  The petal tint for each colour, sent to the model's material ("PetalColor" vector parameter).
 	 *  Only the 3D model uses it; icons have their own colours. Change them per flower.
+	 *  Gold has no tint: golden flower pickups get their gold material from their Blueprint.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Flower")
 	TMap<ENenFlowerColor, FLinearColor> PetalTints = {
@@ -81,6 +91,7 @@ struct FNenFlowerDefinition : public FTableRowBase
 		{ ENenFlowerColor::Blue,  FLinearColor(0.18f, 0.32f, 0.85f) },
 		{ ENenFlowerColor::White, FLinearColor(0.92f, 0.92f, 0.88f) },
 	};
+
 };
 
 /** One flower the player has: picked in the world, or received in a letter */
