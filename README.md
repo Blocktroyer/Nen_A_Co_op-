@@ -16,6 +16,11 @@ Type these in the in-game console (`` ` `` key) while playing. Each command runs
 | `nen.Sync` | Applies your partner's world events, prints every stream flow, then shows new letters and marks them read
 | `nen.Status` | Shows which player this window is signed in as, and its world state
 | `nen.ResetLogin` | Forgets this window's saved login; the next command signs in as a new player
+| `nen.PickFlower <FlowerId> [red\|blue\|white\|gold]` | Adds a picked flower to your inventory, in a random colour unless you name one (IDs are the flower table's row names)
+| `nen.SendFlower <FlowerId> [note]` | Sends your partner one of your picked flowers, with a note for it
+| `nen.ClearFlowers` | Deletes every picked flower from this window's local inventory and lets golden flowers respawn (received flowers come from mail and stay)
+| `nen.ResetLevel` | Puts every picked flower in the current level back, and removes picked golden flowers from the inventory so they can be picked again (other picked flowers stay) |
+| `nen.Flowers` | Lists your picked flowers, the ones you've received, and your golden flower count (= mid-air flaps) (run `nen.Sync` first to load new mail)
 
 ### Testing two players
 

@@ -3,6 +3,12 @@
 #include "HikePlayerController.h"
 #include "HikeCharacter.h"
 #include "NenInteractableComponent.h"
+#include "NenInteractPromptWidget.h"
+#include "NenFlowerSubsystem.h"
+#include "HikeMovementComponent.h"
+#include "Engine/GameInstance.h"
+#include "Blueprint/UserWidget.h"
+#include "TimerManager.h"
 #include "EnhancedInputComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "InputActionValue.h"
@@ -53,9 +59,19 @@ void AHikePlayerController::SetupInputComponent()
 
 void AHikePlayerController::Interact()
 {
+	if (bGameplayInputLocked)
+	{
+		HandleContinuePressed();
+		return;
+	}
 	if (UNenInteractableComponent* Interactable = GetBestInteractable())
 	{
+		UE_LOG(LogNen, Log, TEXT("Interact: %s (%s)"), *GetNameSafe(Interactable->GetOwner()), *Interactable->Prompt.ToString());
 		Interactable->Interact(GetPawn());
+	}
+	else
+	{
+		UE_LOG(LogNen, Log, TEXT("Interact: nothing in range"));
 	}
 }
 
@@ -89,6 +105,166 @@ UNenInteractableComponent* AHikePlayerController::GetBestInteractable() const
 	return Best;
 }
 
+void AHikePlayerController::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (UNenFlowerSubsystem* Flowers = GetGameInstance() ? GetGameInstance()->GetSubsystem<UNenFlowerSubsystem>() : nullptr)
+	{
+		Flowers->OnInventoryChanged.AddUniqueDynamic(this, &AHikePlayerController::HandleInventoryChanged);
+	}
+	RefreshGoldenFlowers();
+
+	// Only the local player sees UI
+	if (!IsLocalPlayerController())
+	{
+		return;
+	}
+	if (!InteractPromptClass)
+	{
+		UE_LOG(LogNen, Warning, TEXT("%s: Interact Prompt Class isn't set in Class Defaults, so there's no interact prompt."), *GetName());
+		return;
+	}
+	InteractPrompt = CreateWidget<UNenInteractPromptWidget>(this, InteractPromptClass);
+	if (!InteractPrompt)
+	{
+		UE_LOG(LogNen, Warning, TEXT("%s: couldn't create %s"), *GetName(), *InteractPromptClass->GetName());
+		return;
+	}
+	UE_LOG(LogNen, Log, TEXT("%s: interact prompt %s created"), *GetName(), *InteractPrompt->GetName());
+	InteractPrompt->AddToPlayerScreen();
+	InteractPrompt->SetInteractAction(InteractAction);
+	GetWorldTimerManager().SetTimer(PromptTimer, this, &AHikePlayerController::UpdateInteractPrompt,
+		PromptUpdateInterval, /*bLoop*/ true);
+}
+
+void AHikePlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	GetWorldTimerManager().ClearTimer(PromptTimer);
+	if (UNenFlowerSubsystem* Flowers = GetGameInstance() ? GetGameInstance()->GetSubsystem<UNenFlowerSubsystem>() : nullptr)
+	{
+		Flowers->OnInventoryChanged.RemoveDynamic(this, &AHikePlayerController::HandleInventoryChanged);
+	}
+	if (InteractPrompt)
+	{
+		InteractPrompt->RemoveFromParent();
+		InteractPrompt = nullptr;
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+void AHikePlayerController::SetInteractPromptSuppressed(bool bSuppressed)
+{
+	bPromptSuppressed = bSuppressed;
+	UpdateInteractPrompt();
+}
+
+void AHikePlayerController::UpdateInteractPrompt()
+{
+	if (!InteractPrompt)
+	{
+		return;
+	}
+	// Cutscene: only the "continue" prompt, when one is set
+	if (bGameplayInputLocked)
+	{
+		if (ContinuePromptText.IsEmpty())
+		{
+			InteractPrompt->HidePrompt();
+		}
+		else
+		{
+			InteractPrompt->ShowPrompt(ContinuePromptText);
+		}
+		return;
+	}
+
+	// A shown cursor means a menu (mailbox, inventory) is open: no prompt over it
+	UNenInteractableComponent* Best = (bPromptSuppressed || bShowMouseCursor) ? nullptr : GetBestInteractable();
+	if (Best)
+	{
+		InteractPrompt->ShowPrompt(Best->Prompt);
+	}
+	else
+	{
+		InteractPrompt->HidePrompt();
+	}
+
+	// Log only when the reason changes, so the Output Log says why the prompt is or isn't there
+	const FString State = bPromptSuppressed ? TEXT("hidden: suppressed by Set Interact Prompt Suppressed")
+		: bShowMouseCursor ? TEXT("hidden: mouse cursor is shown (a menu is open?)")
+		: Best ? FString::Printf(TEXT("shown: %s (%s)"), *GetNameSafe(Best->GetOwner()), *Best->Prompt.ToString())
+		: TEXT("hidden: nothing in range");
+	if (State != LastPromptState)
+	{
+		LastPromptState = State;
+		UE_LOG(LogNen, Log, TEXT("Interact prompt %s"), *State);
+	}
+}
+
+void AHikePlayerController::OnPossess(APawn* InPawn)
+{
+	Super::OnPossess(InPawn);
+	RefreshGoldenFlowers();
+}
+
+void AHikePlayerController::HandleInventoryChanged()
+{
+	RefreshGoldenFlowers();
+}
+
+void AHikePlayerController::RefreshGoldenFlowers()
+{
+	const UGameInstance* GameInstance = GetGameInstance();
+	const UNenFlowerSubsystem* Flowers = GameInstance ? GameInstance->GetSubsystem<UNenFlowerSubsystem>() : nullptr;
+	const APawn* ControlledPawn = GetPawn();
+	UHikeMovementComponent* Move = ControlledPawn ? ControlledPawn->FindComponentByClass<UHikeMovementComponent>() : nullptr;
+	if (Flowers && Move)
+	{
+		Move->SetGoldenFlowers(Flowers->GetGoldenFlowerCount());
+	}
+}
+
+void AHikePlayerController::SetGameplayInputLocked(bool bLocked)
+{
+	if (bGameplayInputLocked == bLocked)
+	{
+		return;
+	}
+	bGameplayInputLocked = bLocked;
+	if (bLocked)
+	{
+		// Let go of everything and stand still
+		if (AHikeCharacter* Hike = GetHikeCharacter())
+		{
+			Hike->HikeJumpReleased();
+			Hike->SetWantsToRun(false);
+			if (UCharacterMovementComponent* Move = Hike->GetCharacterMovement())
+			{
+				Move->StopMovementImmediately();
+			}
+		}
+		bRunToggledOn = false;
+		bMoveBasisValid = false;
+	}
+	else
+	{
+		ContinuePromptText = FText::GetEmpty();
+	}
+	UpdateInteractPrompt();
+}
+
+void AHikePlayerController::SetContinuePrompt(const FText& Prompt)
+{
+	ContinuePromptText = Prompt;
+	UpdateInteractPrompt();
+}
+
+void AHikePlayerController::HandleContinuePressed()
+{
+	OnContinuePressed.Broadcast();
+}
+
 void AHikePlayerController::OnUnPossess()
 {
 	// don't leave a stuck jump/run on the pawn we're leaving
@@ -109,6 +285,10 @@ AHikeCharacter* AHikePlayerController::GetHikeCharacter() const
 
 void AHikePlayerController::HandleMove(const FInputActionValue& Value)
 {
+	if (bGameplayInputLocked)
+	{
+		return;
+	}
 	APawn* ControlledPawn = GetPawn();
 	if (!ControlledPawn)
 	{
@@ -147,6 +327,10 @@ void AHikePlayerController::HandleMoveReleased()
 
 void AHikePlayerController::HandleLook(const FInputActionValue& Value)
 {
+	if (bGameplayInputLocked)
+	{
+		return;
+	}
 	const FVector2D Look = Value.Get<FVector2D>();
 	AddYawInput(Look.X);
 	AddPitchInput(Look.Y);
@@ -154,6 +338,11 @@ void AHikePlayerController::HandleLook(const FInputActionValue& Value)
 
 void AHikePlayerController::HandleJumpPressed()
 {
+	if (bGameplayInputLocked)
+	{
+		HandleContinuePressed();
+		return;
+	}
 	if (AHikeCharacter* Hike = GetHikeCharacter())
 	{
 		Hike->HikeJumpPressed();
@@ -170,6 +359,10 @@ void AHikePlayerController::HandleJumpReleased()
 
 void AHikePlayerController::HandleRunPressed()
 {
+	if (bGameplayInputLocked)
+	{
+		return;
+	}
 	AHikeCharacter* Hike = GetHikeCharacter();
 	if (!Hike)
 	{

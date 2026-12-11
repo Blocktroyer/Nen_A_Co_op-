@@ -87,9 +87,9 @@ void AHikeCharacter::Tick(float DeltaSeconds)
 				: FString::Printf(TEXT("  current %.0f (up %.0f)"), Current.Size2D(), Current.Z);
 
 			GEngine->AddOnScreenDebugMessage(static_cast<uint64>(GetUniqueID()), 0.f, FColor::Cyan,
-				FString::Printf(TEXT("[%s] %s  speed %.0f  velZ %.0f  feathers %d/%d  coyote %.2f%s%s"),
+				FString::Printf(TEXT("[%s] %s  speed %.0f  velZ %.0f  golden %d/%d  coyote %.2f%s%s"),
 					*GetName(), *State, Vel.Size2D(), Vel.Z,
-					Move->GetFlapsRemaining(), Move->GoldenFeathers, Move->GetCoyoteTimeRemaining(),
+					Move->GetFlapsRemaining(), Move->GoldenFlowers, Move->GetCoyoteTimeRemaining(),
 					*WetText, *CurrentText));
 		}
 	}
