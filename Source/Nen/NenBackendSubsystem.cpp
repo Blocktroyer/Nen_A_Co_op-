@@ -213,11 +213,26 @@ static bool ParseLetter(const TSharedPtr<FJsonObject>& Row, FNenLetter& Out)
     {
         for (const TSharedPtr<FJsonValue>& Item : *Items)
         {
-            FString ItemName;
-            if (Item.IsValid() && Item->TryGetString(ItemName))
+            if (!Item.IsValid())
             {
-                Out.Items.Add(ItemName);
+                continue;
             }
+            FNenAttachment Attachment;
+            FString FlowerId;
+            const TSharedPtr<FJsonObject>* ItemObj = nullptr;
+            if (Item->TryGetObject(ItemObj) && (*ItemObj)->TryGetStringField(TEXT("flower"), FlowerId))
+            {
+                (*ItemObj)->TryGetStringField(TEXT("note"), Attachment.Note);
+                FString Color;
+                (*ItemObj)->TryGetStringField(TEXT("color"), Color);
+                Attachment.Color = NenFlowerColor::FromString(Color);
+            }
+            else if (!Item->TryGetString(FlowerId))   // older letters stored plain strings
+            {
+                continue;
+            }
+            Attachment.FlowerId = FName(*FlowerId);
+            Out.Attachments.Add(MoveTemp(Attachment));
         }
     }
     FString SentAt;
@@ -281,11 +296,21 @@ void UNenBackendSubsystem::FetchMailBP(FOnNenBackendDone OnDone)
 }
 
 void UNenBackendSubsystem::SendPigeon(const FString& To, const FString& Body, const FString& From,
-                                      const TArray<FString>& Items, TFunction<void(bool, const FString&)> Done)
+                                      const TArray<FNenAttachment>& Attachments, TFunction<void(bool, const FString&)> Done)
 {
+    TArray<TSharedPtr<FJsonValue>> Items;
+    for (const FNenAttachment& Attachment : Attachments)
+    {
+        TSharedRef<FJsonObject> Item = MakeShared<FJsonObject>();
+        Item->SetStringField(TEXT("flower"), Attachment.FlowerId.ToString());
+        Item->SetStringField(TEXT("color"), NenFlowerColor::ToString(Attachment.Color));
+        Item->SetStringField(TEXT("note"), Attachment.Note);
+        Items.Add(MakeShared<FJsonValueObject>(Item));
+    }
+
     TSharedRef<FJsonObject> Args = MakeShared<FJsonObject>();
     Args->SetStringField(TEXT("p_message"), PackLetterText(To, Body, From));
-    Args->SetArrayField(TEXT("p_items"), ToJsonStrings(Items));
+    Args->SetArrayField(TEXT("p_items"), Items);
     const FString ArgsString = JsonToString(Args);
 
     EnsureLoggedIn([this, ArgsString, Done](bool bLoggedIn)
@@ -313,9 +338,9 @@ void UNenBackendSubsystem::SendPigeon(const FString& To, const FString& Body, co
 }
 
 void UNenBackendSubsystem::SendPigeonBP(const FString& To, const FString& Body, const FString& From,
-                                        const TArray<FString>& Items, FOnNenBackendDone OnDone)
+                                        const TArray<FNenAttachment>& Attachments, FOnNenBackendDone OnDone)
 {
-    SendPigeon(To, Body, From, Items, [OnDone](bool bOk, const FString&) { OnDone.ExecuteIfBound(bOk); });
+    SendPigeon(To, Body, From, Attachments, [OnDone](bool bOk, const FString&) { OnDone.ExecuteIfBound(bOk); });
 }
 
 int32 UNenBackendSubsystem::GetUnreadCount() const
@@ -704,7 +729,14 @@ namespace NenConsole
                 {
                     continue;
                 }
-                const FString Items = FString::Join(Letter.Items, TEXT(", "));
+                TArray<FString> Flowers;
+                for (const FNenAttachment& Attachment : Letter.Attachments)
+                {
+                    const FString Flower = NenFlowerColor::ToString(Attachment.Color) + TEXT(" ") + Attachment.FlowerId.ToString();
+                    Flowers.Add(Attachment.Note.IsEmpty() ? Flower
+                        : FString::Printf(TEXT("%s (\"%s\")"), *Flower, *Attachment.Note));
+                }
+                const FString Items = FString::Join(Flowers, TEXT(", "));
                 const FString Sender = Letter.From.IsEmpty() ? TEXT("partner") : Letter.From;
                 Print(FString::Printf(TEXT("Mail from %s: \"%s\"%s"), *Sender, *Letter.Body,
                                       Items.IsEmpty() ? TEXT("") : *(TEXT("  + ") + Items)));
@@ -812,7 +844,7 @@ namespace NenConsole
             }
             WithBackend(World, [Message](UNenBackendSubsystem* Backend)
             {
-                Backend->SendPigeon(TEXT(""), Message, TEXT("nen.Pigeon"), TArray<FString>(),
+                Backend->SendPigeon(TEXT(""), Message, TEXT("nen.Pigeon"), TArray<FNenAttachment>(),
                                     [Message](bool bOk, const FString& Json)
                 {
                     ReportRpc(bOk, Json, FString::Printf(TEXT("Pigeon sent: \"%s\""), *Message));

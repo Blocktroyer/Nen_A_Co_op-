@@ -45,7 +45,12 @@ public class Nen : ModuleRules
 		{
 			"HTTP",
 			"Json",
-			"JsonUtilities"
+			"JsonUtilities",
+			"DeveloperSettings",
+			"CommonUI",
+			"CommonInput",
+			"LevelSequence",
+			"MovieScene"
 		});
 
 		// Uncomment if you are using Slate UI

@@ -53,7 +53,7 @@ public:
 
 	// ---- cosmetic hooks for sound / VFX / animation (fired once, not during network replays)
 
-	/** Jumped off the ground (bWasFlap = false) or flapped with a golden feather (true) */
+	/** Jumped off the ground (bWasFlap = false) or flapped with a golden flower (true) */
 	UFUNCTION(BlueprintImplementableEvent, Category="Hike|Events")
 	void OnHikeJump(bool bWasFlap);
 
@@ -66,7 +66,7 @@ public:
 
 protected:
 
-	/** Prints speed / feathers / glide state on screen for tuning */
+	/** Prints speed / golden flowers / glide state on screen for tuning */
 	UPROPERTY(EditAnywhere, Category="Hike|Debug")
 	bool bShowMovementDebug = true;
 };

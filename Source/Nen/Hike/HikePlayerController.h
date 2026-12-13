@@ -8,7 +8,10 @@
 
 class UInputAction;
 class UNenInteractableComponent;
+class UNenInteractPromptWidget;
 struct FInputActionValue;
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnNenContinuePressed);
 
 /**
  *  Turns player input into intent for an AHikeCharacter:
@@ -26,11 +29,62 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Input")
 	void Interact();
 
-	/** Nearest enabled interactable overlapping the pawn, or null. Use it to show the prompt. */
+	/** Nearest enabled interactable overlapping the pawn, or null */
 	UFUNCTION(BlueprintPure, Category="Interaction")
 	UNenInteractableComponent* GetBestInteractable() const;
 
+	/**
+	 *  Hide the interact prompt (and keep it hidden) while true, e.g. during a cutscene.
+	 *  It also hides by itself while the mouse cursor is shown, so open menus need no extra call.
+	 */
+	UFUNCTION(BlueprintCallable, Category="Interaction")
+	void SetInteractPromptSuppressed(bool bSuppressed);
+
+	UFUNCTION(BlueprintPure, Category="Interaction")
+	UNenInteractPromptWidget* GetInteractPromptWidget() const { return InteractPrompt; }
+
+	// ---------------------------------------------------------------- cutscenes
+
+	/**
+	 *  Lock gameplay input for a cutscene: move, look, jump and run do nothing, the pawn stops,
+	 *  and Interact / Jump fire On Continue Pressed instead. Unlock with false.
+	 */
+	UFUNCTION(BlueprintCallable, Category="Cutscene")
+	void SetGameplayInputLocked(bool bLocked);
+
+	UFUNCTION(BlueprintPure, Category="Cutscene")
+	bool IsGameplayInputLocked() const { return bGameplayInputLocked; }
+
+	/**
+	 *  While input is locked, show the interact prompt with this text ("Continue") to say the game
+	 *  is waiting for a press. Empty text hides it.
+	 */
+	UFUNCTION(BlueprintCallable, Category="Cutscene")
+	void SetContinuePrompt(const FText& Prompt);
+
+	/** Interact or Jump pressed while gameplay input is locked */
+	UPROPERTY(BlueprintAssignable, Category="Cutscene")
+	FOnNenContinuePressed OnContinuePressed;
+
+	// ---------------------------------------------------------------- golden flowers
+
+	/** Set the pawn's flaps to the golden flowers in the inventory (called on possess and whenever the inventory changes) */
+	UFUNCTION(BlueprintCallable, Category="Golden Flowers")
+	void RefreshGoldenFlowers();
+
 protected:
+
+	/** Widget Blueprint (parent class: Nen Interact Prompt Widget) shown near interactables */
+	UPROPERTY(EditAnywhere, Category="Interaction")
+	TSubclassOf<UNenInteractPromptWidget> InteractPromptClass;
+
+	/** How often to look for the nearest interactable, in seconds */
+	UPROPERTY(EditAnywhere, Category="Interaction", meta=(ClampMin="0.02", Units="s"))
+	float PromptUpdateInterval = 0.1f;
+
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void OnPossess(APawn* InPawn) override;
 
 	UPROPERTY(EditAnywhere, Category="Input|Actions")
 	UInputAction* MoveAction;
@@ -76,6 +130,23 @@ protected:
 private:
 
 	class AHikeCharacter* GetHikeCharacter() const;
+
+	void UpdateInteractPrompt();
+
+	UPROPERTY(Transient)
+	TObjectPtr<UNenInteractPromptWidget> InteractPrompt;
+
+	FTimerHandle PromptTimer;
+	bool bPromptSuppressed = false;
+	FString LastPromptState;
+
+	bool bGameplayInputLocked = false;
+	FText ContinuePromptText;
+
+	UFUNCTION()
+	void HandleInventoryChanged();
+
+	void HandleContinuePressed();
 
 	bool bRunToggledOn = false;
 

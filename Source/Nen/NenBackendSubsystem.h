@@ -4,6 +4,7 @@
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "GameFramework/SaveGame.h"
 #include "NenWorldState.h"
+#include "NenFlowerTypes.h"
 #include "NenBackendSubsystem.generated.h"
 
 class FJsonObject;
@@ -22,6 +23,19 @@ DECLARE_DYNAMIC_DELEGATE_TwoParams(FOnNenBackendResult, bool, bSuccess, const FS
 DECLARE_DYNAMIC_DELEGATE_OneParam(FOnNenBackendDone, bool, bSuccess);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnNenInboxChanged);
 
+// Something attached to a letter: a flower, with the short note the sender wrote for it.
+// Stored in the mailbox `items` column as {"flower":"<FlowerId>","color":"red","note":"..."}.
+USTRUCT(BlueprintType)
+struct FNenAttachment
+{
+	GENERATED_BODY()
+	// Row name in the flower table (Project Settings -> Nen)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Nen|Mail") FName FlowerId;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Nen|Mail") ENenFlowerColor Color = ENenFlowerColor::Red;
+	// What the sender wrote alongside this flower
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Nen|Mail") FString Note;
+};
+
 // One pigeon delivery (a row of the `mailbox` table)
 USTRUCT(BlueprintType)
 struct FNenLetter
@@ -33,7 +47,7 @@ struct FNenLetter
 	UPROPERTY(BlueprintReadOnly, Category = "Nen|Mail") FString To;
 	UPROPERTY(BlueprintReadOnly, Category = "Nen|Mail") FString Body;
 	UPROPERTY(BlueprintReadOnly, Category = "Nen|Mail") FString From;
-	UPROPERTY(BlueprintReadOnly, Category = "Nen|Mail") TArray<FString> Items;
+	UPROPERTY(BlueprintReadOnly, Category = "Nen|Mail") TArray<FNenAttachment> Attachments;
 	UPROPERTY(BlueprintReadOnly, Category = "Nen|Mail") FDateTime SentAt;   // UTC
 	// True for letters I wrote, false for letters my partner sent me
 	UPROPERTY(BlueprintReadOnly, Category = "Nen|Mail") bool bSentByMe = false;
@@ -127,11 +141,12 @@ public:
 
 	// Send the partner a letter; it's added to the top of Inbox when the server accepts it.
 	// Done gets the raw response (Supabase's error body on failure).
-	void SendPigeon(const FString& To, const FString& Body, const FString& From, const TArray<FString>& Items,
+	// To send flowers from the inventory, use UNenFlowerSubsystem::SendLetter, which also removes them.
+	void SendPigeon(const FString& To, const FString& Body, const FString& From, const TArray<FNenAttachment>& Attachments,
 					TFunction<void(bool, const FString&)> Done);
 
 	UFUNCTION(BlueprintCallable, Category = "Nen|Mail")
-	void SendPigeonBP(const FString& To, const FString& Body, const FString& From, const TArray<FString>& Items,
+	void SendPigeonBP(const FString& To, const FString& Body, const FString& From, const TArray<FNenAttachment>& Attachments,
 					  FOnNenBackendDone OnDone);
 
 	// Clear the unread icon on received letters (Inbox or Trash), here and on the server
