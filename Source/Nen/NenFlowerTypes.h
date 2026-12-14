@@ -119,7 +119,7 @@ struct FNenFlowerItem
 	UPROPERTY(BlueprintReadOnly, Category="Flower")
 	FString From;
 
-	/** What the sender wrote alongside this flower */
+	/** Received flowers: the letter they came in (its Body), which is the flower's note */
 	UPROPERTY(BlueprintReadOnly, Category="Flower")
 	FString Note;
 
@@ -131,16 +131,3 @@ struct FNenFlowerItem
 	FDateTime ObtainedAt;
 };
 
-/** A picked flower chosen in the compose screen, with the note to send alongside it */
-USTRUCT(BlueprintType)
-struct FNenFlowerDraft
-{
-	GENERATED_BODY()
-
-	/** Uid of a flower in UNenFlowerSubsystem::Picked */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flower")
-	FGuid Uid;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flower")
-	FString Note;
-};

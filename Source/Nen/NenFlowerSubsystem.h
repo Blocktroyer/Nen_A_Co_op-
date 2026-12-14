@@ -90,16 +90,17 @@ public:
 	void MarkPickupCollected(const FString& PickupKey);
 
 	/**
-	 *  Send a letter with picked flowers attached, each with its own note.
+	 *  Send a letter with picked flowers attached (the Uids of flowers in Picked; empty for no flowers).
+	 *  The letter itself is the flowers' note: the receiver sees its Body on each flower.
 	 *  The flowers leave the inventory once the server accepts the letter.
 	 *  Fails without sending if a Uid isn't in Picked (or is listed twice).
 	 */
 	void SendLetter(const FString& To, const FString& Body, const FString& From,
-	                const TArray<FNenFlowerDraft>& Flowers, TFunction<void(bool, const FString&)> Done);
+	                const TArray<FGuid>& FlowerUids, TFunction<void(bool, const FString&)> Done);
 
 	UFUNCTION(BlueprintCallable, Category="Nen|Flowers")
 	void SendLetterBP(const FString& To, const FString& Body, const FString& From,
-	                  const TArray<FNenFlowerDraft>& Flowers, FOnNenBackendDone OnDone);
+	                  const TArray<FGuid>& FlowerUids, FOnNenBackendDone OnDone);
 
 	/** Look up a kind of flower (name, description, icon, mesh) in the flower table */
 	UFUNCTION(BlueprintCallable, Category="Nen|Flowers", meta=(ExpandBoolAsExecs="ReturnValue"))

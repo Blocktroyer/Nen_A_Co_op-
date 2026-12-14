@@ -99,7 +99,7 @@ int32 UNenFlowerSubsystem::ResetGoldenFlowers()
 }
 
 void UNenFlowerSubsystem::SendLetter(const FString& To, const FString& Body, const FString& From,
-                                     const TArray<FNenFlowerDraft>& Flowers, TFunction<void(bool, const FString&)> Done)
+                                     const TArray<FGuid>& FlowerUids, TFunction<void(bool, const FString&)> Done)
 {
 	UNenBackendSubsystem* Backend = GetGameInstance()->GetSubsystem<UNenBackendSubsystem>();
 	if (!Backend)
@@ -110,21 +110,21 @@ void UNenFlowerSubsystem::SendLetter(const FString& To, const FString& Body, con
 
 	TArray<FNenAttachment> Attachments;
 	TArray<FGuid> Uids;
-	for (const FNenFlowerDraft& Draft : Flowers)
+	for (const FGuid& Uid : FlowerUids)
 	{
-		const FNenFlowerItem* Item = Picked.FindByPredicate([&Draft](const FNenFlowerItem& It) { return It.Uid == Draft.Uid; });
-		if (!Item || Uids.Contains(Draft.Uid))
+		const FNenFlowerItem* Item = Picked.FindByPredicate([&Uid](const FNenFlowerItem& It) { return It.Uid == Uid; });
+		if (!Item || Uids.Contains(Uid))
 		{
-			UE_LOG(LogNenFlowers, Warning, TEXT("SendLetter: flower %s isn't in the picked inventory"), *Draft.Uid.ToString());
+			UE_LOG(LogNenFlowers, Warning, TEXT("SendLetter: flower %s isn't in the picked inventory"), *Uid.ToString());
 			Done(false, TEXT("flower not in inventory"));
 			return;
 		}
-		Uids.Add(Draft.Uid);
+		Uids.Add(Uid);
 
+		// No per-flower note: the letter is the note
 		FNenAttachment& Attachment = Attachments.AddDefaulted_GetRef();
 		Attachment.FlowerId = Item->FlowerId;
 		Attachment.Color = Item->Color;
-		Attachment.Note = Draft.Note;
 	}
 
 	TWeakObjectPtr<UNenFlowerSubsystem> WeakThis(this);
@@ -142,9 +142,9 @@ void UNenFlowerSubsystem::SendLetter(const FString& To, const FString& Body, con
 }
 
 void UNenFlowerSubsystem::SendLetterBP(const FString& To, const FString& Body, const FString& From,
-                                       const TArray<FNenFlowerDraft>& Flowers, FOnNenBackendDone OnDone)
+                                       const TArray<FGuid>& FlowerUids, FOnNenBackendDone OnDone)
 {
-	SendLetter(To, Body, From, Flowers, [OnDone](bool bOk, const FString&) { OnDone.ExecuteIfBound(bOk); });
+	SendLetter(To, Body, From, FlowerUids, [OnDone](bool bOk, const FString&) { OnDone.ExecuteIfBound(bOk); });
 }
 
 bool UNenFlowerSubsystem::FindFlowerDefinition(FName FlowerId, FNenFlowerDefinition& OutDefinition)
@@ -292,7 +292,8 @@ void UNenFlowerSubsystem::RebuildReceived()
 					Item.Color = Attachment.Color;
 					Item.bReceived = true;
 					Item.From = Letter.From;
-					Item.Note = Attachment.Note;
+					// The letter is the note (older letters may still carry a per-flower one)
+					Item.Note = Attachment.Note.IsEmpty() ? Letter.Body : Attachment.Note;
 					Item.LetterId = Letter.Id;
 					Item.ObtainedAt = Letter.SentAt;
 				}
@@ -434,12 +435,12 @@ namespace NenFlowerConsole
 
 	static FAutoConsoleCommandWithWorldAndArgs SendFlowerCmd(
 		TEXT("nen.SendFlower"),
-		TEXT("Send your partner a picked flower with a note. Usage: nen.SendFlower Bluebell for your desk"),
+		TEXT("Send your partner a picked flower in a letter. Usage: nen.SendFlower Tulip for your desk (the rest is the letter)"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
 			if (Args.Num() < 1)
 			{
-				Print(TEXT("Usage: nen.SendFlower <FlowerId> [note]"), true);
+				Print(TEXT("Usage: nen.SendFlower <FlowerId> [letter text]"), true);
 				return;
 			}
 			UNenFlowerSubsystem* Flowers = GetFlowers(World);
@@ -456,13 +457,12 @@ namespace NenFlowerConsole
 				return;
 			}
 
-			FNenFlowerDraft Draft;
-			Draft.Uid = Item->Uid;
+			FString Body;
 			for (int32 i = 1; i < Args.Num(); ++i)
 			{
-				Draft.Note += (i > 1 ? TEXT(" ") : TEXT("")) + Args[i];
+				Body += (i > 1 ? TEXT(" ") : TEXT("")) + Args[i];
 			}
-			Flowers->SendLetter(TEXT(""), TEXT("(a flower)"), TEXT("nen.SendFlower"), { Draft },
+			Flowers->SendLetter(TEXT(""), Body.IsEmpty() ? TEXT("(a flower)") : Body, TEXT("nen.SendFlower"), { Item->Uid },
 				[FlowerName = Args[0]](bool bOk, const FString& Json)
 				{
 					Print(bOk ? TEXT("Flower sent: ") + FlowerName : TEXT("SendFlower failed: ") + Json, !bOk);
