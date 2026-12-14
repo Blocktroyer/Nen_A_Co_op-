@@ -1,0 +1,316 @@
+// Nen - the flower inventory: a grid of flowers on the left, the hovered flower's details on the right
+
+#include "NenFlowerInventoryWidget.h"
+#include "NenFlowerSlotWidget.h"
+#include "NenFlowerSubsystem.h"
+#include "CommonButtonBase.h"
+#include "Components/Image.h"
+#include "Components/TextBlock.h"
+#include "Components/UniformGridPanel.h"
+#include "Engine/GameInstance.h"
+
+namespace
+{
+	UNenFlowerSubsystem* GetFlowers(const UUserWidget* Widget)
+	{
+		const UGameInstance* GameInstance = Widget ? Widget->GetGameInstance() : nullptr;
+		return GameInstance ? GameInstance->GetSubsystem<UNenFlowerSubsystem>() : nullptr;
+	}
+}
+
+void UNenFlowerInventoryWidget::NativeOnInitialized()
+{
+	Super::NativeOnInitialized();
+	if (SelectButton)
+	{
+		SelectButton->OnClicked().AddUObject(this, &UNenFlowerInventoryWidget::HandleSelectClicked);
+	}
+	if (CloseButton)
+	{
+		CloseButton->OnClicked().AddUObject(this, &UNenFlowerInventoryWidget::HandleCloseClicked);
+	}
+}
+
+void UNenFlowerInventoryWidget::NativeConstruct()
+{
+	Super::NativeConstruct();
+	if (UNenFlowerSubsystem* Flowers = GetFlowers(this))
+	{
+		Flowers->OnInventoryChanged.AddUniqueDynamic(this, &UNenFlowerInventoryWidget::HandleInventoryChanged);
+	}
+	Refresh();
+	FocusFirstFlower();
+}
+
+void UNenFlowerInventoryWidget::NativeDestruct()
+{
+	if (UNenFlowerSubsystem* Flowers = GetFlowers(this))
+	{
+		Flowers->OnInventoryChanged.RemoveDynamic(this, &UNenFlowerInventoryWidget::HandleInventoryChanged);
+	}
+	OnInventoryClosed.Broadcast();
+	Super::NativeDestruct();
+}
+
+void UNenFlowerInventoryWidget::OpenInventory()
+{
+	Mode = ENenFlowerInventoryMode::Browse;
+	Excluded.Reset();
+	ChosenUid.Invalidate();
+	Refresh();
+	FocusFirstFlower();
+}
+
+void UNenFlowerInventoryWidget::OpenForAttachment(const TArray<FGuid>& ExcludeUids)
+{
+	Mode = ENenFlowerInventoryMode::PickAttachment;
+	Excluded = ExcludeUids;
+	ChosenUid.Invalidate();
+	Refresh();
+	FocusFirstFlower();
+}
+
+void UNenFlowerInventoryWidget::HandleInventoryChanged()
+{
+	Refresh();
+}
+
+void UNenFlowerInventoryWidget::Refresh()
+{
+	if (!FlowerGrid)
+	{
+		return;
+	}
+	FlowerGrid->ClearChildren();
+	Slots.Reset();
+
+	UNenFlowerSubsystem* Flowers = GetFlowers(this);
+	TArray<FNenFlowerItem> Items;
+	if (Flowers)
+	{
+		if (Mode == ENenFlowerInventoryMode::PickAttachment)
+		{
+			// Only picked flowers can be sent (received ones can't be re-gifted)
+			for (const FNenFlowerItem& Item : Flowers->Picked)
+			{
+				if (!Excluded.Contains(Item.Uid))
+				{
+					Items.Add(Item);
+				}
+			}
+		}
+		else
+		{
+			Items = Flowers->GetAllFlowers();
+		}
+	}
+
+	if (SlotClass)
+	{
+		const int32 PerRow = FMath::Max(1, Columns);
+		for (int32 i = 0; i < Items.Num(); ++i)
+		{
+			UNenFlowerSlotWidget* SlotWidget = CreateWidget<UNenFlowerSlotWidget>(this, SlotClass);
+			SlotWidget->SetFlower(Items[i], this);
+			FlowerGrid->AddChildToUniformGrid(SlotWidget, i / PerRow, i % PerRow);
+			Slots.Add(SlotWidget);
+		}
+	}
+	else if (Items.Num() > 0)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("%s: Slot Class isn't set, so no flowers are shown"), *GetName());
+	}
+
+	if (EmptyMessage)
+	{
+		EmptyMessage->SetVisibility(Items.Num() == 0 ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+	}
+
+	// The chosen flower may have gone (sent, cleared): forget it
+	UNenFlowerSlotWidget* Chosen = FindChosenSlot();
+	if (!Chosen)
+	{
+		ChosenUid.Invalidate();
+	}
+	else
+	{
+		Chosen->SetChosen(true);
+	}
+
+	// Keep showing the same flower if it's still there, else the chosen one, else the first
+	const FNenFlowerItem* ToShow = Items.FindByPredicate([this](const FNenFlowerItem& Item) { return Item.Uid == ShownUid && ShownUid.IsValid(); });
+	if (!ToShow && Chosen)
+	{
+		ToShow = Items.FindByPredicate([this](const FNenFlowerItem& Item) { return Item.Uid == ChosenUid; });
+	}
+	if (!ToShow && Items.Num() > 0)
+	{
+		ToShow = &Items[0];
+	}
+	ShowDetails(ToShow);
+
+	if (SelectButton)
+	{
+		SelectButton->SetVisibility(Mode == ENenFlowerInventoryMode::PickAttachment
+			? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	}
+	UpdateSelectButton();
+}
+
+void UNenFlowerInventoryWidget::FocusFirstFlower()
+{
+	if (Slots.Num() > 0 && Slots[0])
+	{
+		Slots[0]->SetFocus();
+	}
+}
+
+bool UNenFlowerInventoryWidget::GetChosenFlower(FNenFlowerItem& OutFlower) const
+{
+	if (const UNenFlowerSlotWidget* Chosen = FindChosenSlot())
+	{
+		OutFlower = Chosen->GetFlower();
+		return true;
+	}
+	return false;
+}
+
+UNenFlowerSlotWidget* UNenFlowerInventoryWidget::FindChosenSlot() const
+{
+	return FindSlot(ChosenUid);
+}
+
+UNenFlowerSlotWidget* UNenFlowerInventoryWidget::FindSlot(const FGuid& Uid) const
+{
+	if (!Uid.IsValid())
+	{
+		return nullptr;
+	}
+	for (UNenFlowerSlotWidget* SlotWidget : Slots)
+	{
+		if (SlotWidget && SlotWidget->GetFlower().Uid == Uid)
+		{
+			return SlotWidget;
+		}
+	}
+	return nullptr;
+}
+
+void UNenFlowerInventoryWidget::HandleSlotHovered(UNenFlowerSlotWidget* SlotWidget)
+{
+	if (SlotWidget)
+	{
+		const FNenFlowerItem Flower = SlotWidget->GetFlower();
+		ShowDetails(&Flower);
+	}
+}
+
+void UNenFlowerInventoryWidget::HandleSlotUnhovered(UNenFlowerSlotWidget* SlotWidget)
+{
+	// Details go back to the selected flower, if there is one; otherwise stay on the last one hovered
+	if (const UNenFlowerSlotWidget* Chosen = FindChosenSlot())
+	{
+		const FNenFlowerItem Flower = Chosen->GetFlower();
+		ShowDetails(&Flower);
+	}
+}
+
+void UNenFlowerInventoryWidget::HandleSlotClicked(UNenFlowerSlotWidget* SlotWidget)
+{
+	if (!SlotWidget)
+	{
+		return;
+	}
+	if (UNenFlowerSlotWidget* Previous = FindChosenSlot())
+	{
+		Previous->SetChosen(false);
+	}
+	ChosenUid = SlotWidget->GetFlower().Uid;
+	SlotWidget->SetChosen(true);
+	const FNenFlowerItem Flower = SlotWidget->GetFlower();
+	ShowDetails(&Flower);
+	UpdateSelectButton();
+}
+
+void UNenFlowerInventoryWidget::HandleSlotDoubleClicked(UNenFlowerSlotWidget* SlotWidget)
+{
+	if (Mode == ENenFlowerInventoryMode::PickAttachment)
+	{
+		HandleSlotClicked(SlotWidget);
+		ConfirmSelection();
+	}
+}
+
+void UNenFlowerInventoryWidget::HandleSelectClicked()
+{
+	ConfirmSelection();
+}
+
+void UNenFlowerInventoryWidget::HandleCloseClicked()
+{
+	CloseInventory();
+}
+
+void UNenFlowerInventoryWidget::ConfirmSelection()
+{
+	FNenFlowerItem Flower;
+	if (Mode != ENenFlowerInventoryMode::PickAttachment || !GetChosenFlower(Flower))
+	{
+		return;
+	}
+	OnFlowerChosen.Broadcast(Flower);
+	CloseInventory();
+}
+
+void UNenFlowerInventoryWidget::CloseInventory_Implementation()
+{
+	RemoveFromParent();
+}
+
+void UNenFlowerInventoryWidget::UpdateSelectButton()
+{
+	if (SelectButton)
+	{
+		SelectButton->SetIsEnabled(FindChosenSlot() != nullptr);
+	}
+}
+
+void UNenFlowerInventoryWidget::ShowDetails(const FNenFlowerItem* Flower)
+{
+	if (DetailPanel)
+	{
+		DetailPanel->SetVisibility(Flower ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Hidden);
+	}
+	if (!Flower)
+	{
+		ShownUid.Invalidate();
+		return;
+	}
+	ShownUid = Flower->Uid;
+
+	if (DetailIcon)
+	{
+		UNenFlowerSubsystem::SetFlowerIcon(DetailIcon, Flower->FlowerId, Flower->Color);
+	}
+	if (DetailName)
+	{
+		DetailName->SetText(UNenFlowerSubsystem::GetFlowerDisplayName(Flower->FlowerId, Flower->Color));
+	}
+	if (DetailDescription)
+	{
+		DetailDescription->SetText(UNenFlowerSubsystem::GetFlowerDescription(Flower->FlowerId, Flower->Color));
+	}
+	if (DetailFrom)
+	{
+		FFormatNamedArguments Args;
+		Args.Add(TEXT("From"), FText::FromString(Flower->From));
+		DetailFrom->SetText(Flower->bReceived ? FText::Format(FromText, Args) : PickedByYouText);
+	}
+	if (DetailNote)
+	{
+		DetailNote->SetText(FText::FromString(Flower->Note));
+		DetailNote->SetVisibility(Flower->bReceived && !Flower->Note.IsEmpty()
+			? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+	}
+	OnDetailsShown(*Flower);
+}

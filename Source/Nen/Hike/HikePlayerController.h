@@ -9,6 +9,7 @@
 class UInputAction;
 class UNenInteractableComponent;
 class UNenInteractPromptWidget;
+class UNenFlowerInventoryWidget;
 struct FInputActionValue;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnNenContinuePressed);
@@ -72,7 +73,33 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Golden Flowers")
 	void RefreshGoldenFlowers();
 
+	// ---------------------------------------------------------------- inventory
+
+	/** Open the flower inventory if it's closed, close it if it's open (the Inventory action: Esc / Menu) */
+	UFUNCTION(BlueprintCallable, Category="Inventory")
+	void ToggleInventory();
+
+	/**
+	 *  Open the flower inventory (Inventory Widget Class): shows the mouse, focuses the first flower,
+	 *  and stops the character until it closes. Does nothing during a cutscene.
+	 */
+	UFUNCTION(BlueprintCallable, Category="Inventory")
+	void OpenInventory();
+
+	UFUNCTION(BlueprintCallable, Category="Inventory")
+	void CloseInventory();
+
+	UFUNCTION(BlueprintPure, Category="Inventory")
+	bool IsInventoryOpen() const;
+
+	UFUNCTION(BlueprintPure, Category="Inventory")
+	UNenFlowerInventoryWidget* GetInventoryWidget() const { return InventoryWidget; }
+
 protected:
+
+	/** Widget Blueprint (parent class: Nen Flower Inventory Widget) opened by the Inventory action */
+	UPROPERTY(EditAnywhere, Category="Inventory")
+	TSubclassOf<UNenFlowerInventoryWidget> InventoryWidgetClass;
 
 	/** Widget Blueprint (parent class: Nen Interact Prompt Widget) shown near interactables */
 	UPROPERTY(EditAnywhere, Category="Interaction")
@@ -103,6 +130,10 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category="Input|Actions")
 	UInputAction* InteractAction;
+
+	/** Opens and closes the flower inventory (map it to Escape and the gamepad Menu button) */
+	UPROPERTY(EditAnywhere, Category="Input|Actions")
+	UInputAction* InventoryAction;
 
 	/** Tap run to toggle instead of holding it */
 	UPROPERTY(EditAnywhere, Category="Input|Options")
@@ -142,6 +173,17 @@ private:
 
 	bool bGameplayInputLocked = false;
 	FText ContinuePromptText;
+
+	/** Cutscene or open menu: move, look, jump and run do nothing */
+	bool IsGameplayBlocked() const { return bGameplayInputLocked || IsInventoryOpen(); }
+
+	UPROPERTY(Transient)
+	TObjectPtr<UNenFlowerInventoryWidget> InventoryWidget;
+
+	UFUNCTION()
+	void HandleInventoryClosed();
+
+	void StopPawn();
 
 	UFUNCTION()
 	void HandleInventoryChanged();
