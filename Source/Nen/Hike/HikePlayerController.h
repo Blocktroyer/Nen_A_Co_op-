@@ -131,6 +131,12 @@ private:
 
 	class AHikeCharacter* GetHikeCharacter() const;
 
+	/**
+	 *  Black Eye trigger volumes ignore an overlap with a pawn nobody controls yet, so a player who spawns
+	 *  inside one never gets its camera. Re-send that overlap once the pawn is possessed and the level has begun play.
+	 */
+	void ReplayCameraVolumeOverlaps();
+
 	void UpdateInteractPrompt();
 
 	UPROPERTY(Transient)

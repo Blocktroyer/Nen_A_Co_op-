@@ -13,6 +13,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "InputActionValue.h"
 #include "Nen.h"
+#include "GameFramework/Pawn.h"
 
 void AHikePlayerController::SetupInputComponent()
 {
@@ -206,6 +207,37 @@ void AHikePlayerController::OnPossess(APawn* InPawn)
 {
 	Super::OnPossess(InPawn);
 	RefreshGoldenFlowers();
+
+	// next tick: by then the level's cameras have begun play and registered with Black Eye
+	if (IsLocalController())
+	{
+		GetWorldTimerManager().SetTimerForNextTick(this, &AHikePlayerController::ReplayCameraVolumeOverlaps);
+	}
+}
+
+void AHikePlayerController::ReplayCameraVolumeOverlaps()
+{
+	APawn* ControlledPawn = GetPawn();
+	if (!ControlledPawn)
+	{
+		return;
+	}
+
+	// found by path so Nen does not need to link against the Black Eye module
+	static const TSoftClassPtr<AActor> VolumeClassPtr(FSoftObjectPath(TEXT("/Script/Black_Eye.BlackEyeTriggerVolume")));
+	UClass* VolumeClass = VolumeClassPtr.Get();
+	if (!VolumeClass)
+	{
+		return;
+	}
+
+	TArray<AActor*> Volumes;
+	ControlledPawn->GetOverlappingActors(Volumes, VolumeClass);
+	for (AActor* Volume : Volumes)
+	{
+		// the same event the volume would have received if the pawn had walked in
+		Volume->OnActorBeginOverlap.Broadcast(Volume, ControlledPawn);
+	}
 }
 
 void AHikePlayerController::HandleInventoryChanged()
