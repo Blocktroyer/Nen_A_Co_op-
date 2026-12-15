@@ -157,6 +157,15 @@ void UNenFlowerInventoryWidget::Refresh()
 	UpdateSelectButton();
 }
 
+void UNenFlowerInventoryWidget::SelectFlower(const FGuid& Uid)
+{
+	if (UNenFlowerSlotWidget* SlotWidget = FindSlot(Uid))
+	{
+		HandleSlotClicked(SlotWidget);
+		SlotWidget->SetFocus();
+	}
+}
+
 void UNenFlowerInventoryWidget::FocusFirstFlower()
 {
 	if (Slots.Num() > 0 && Slots[0])

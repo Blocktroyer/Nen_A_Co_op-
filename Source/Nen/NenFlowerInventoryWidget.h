@@ -71,6 +71,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Flower Inventory")
 	void ConfirmSelection();
 
+	/** Select this flower, as if it were clicked (e.g. the one already attached). Nothing if it isn't shown. */
+	UFUNCTION(BlueprintCallable, Category="Flower Inventory")
+	void SelectFlower(const FGuid& Uid);
+
 	/** Give keyboard / gamepad focus to the first flower (done when the screen opens) */
 	UFUNCTION(BlueprintCallable, Category="Flower Inventory")
 	void FocusFirstFlower();
