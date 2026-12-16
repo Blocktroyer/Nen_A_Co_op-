@@ -116,7 +116,7 @@ void UNenBackendSubsystem::FetchCouple(
 {
     // Row-level security only returns the couple this player belongs to
     Rest(TEXT("GET"), TEXT("couples?select=invite_code,player_b"), FString(),
-        [Done](bool bOk, const FString& Json)
+        [this, Done](bool bOk, const FString& Json)
         {
             TArray<TSharedPtr<FJsonValue>> Rows;
             if (!bOk || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Rows))
@@ -133,6 +133,7 @@ void UNenBackendSubsystem::FetchCouple(
             FString InviteCode, PartnerId;
             Row->TryGetStringField(TEXT("invite_code"), InviteCode);                 // null once used
             const bool bPartnerJoined = Row->TryGetStringField(TEXT("player_b"), PartnerId);
+            PlayerNumber = bPartnerJoined && PartnerId == UserId ? 2 : 1;
             Done(true, true, InviteCode, bPartnerJoined);
         });
 }
@@ -142,6 +143,7 @@ void UNenBackendSubsystem::ResetLogin()
     AccessToken.Reset();
     RefreshToken.Reset();
     UserId.Reset();
+    PlayerNumber = 0;
     World = FNenWorldState();
     UGameplayStatics::DeleteGameInSlot(AuthSlot, 0);
     if (Inbox.Num() + Trash.Num() > 0)
@@ -253,41 +255,53 @@ void UNenBackendSubsystem::FetchMail(TFunction<void(bool)> Done)
             Done(false);
             return;
         }
-        // Row-level security returns only letters I sent or that arrived for me
-        Rest(TEXT("GET"),
-             TEXT("mailbox?select=id,sender,message,items,sent_at,collected_at,trashed_at,sender_trashed_at")
-                 TEXT("&order=sent_at.desc&limit=300"),
-             FString(),
-            [this, Done](bool bOk, const FString& Json)
-            {
-                TArray<TSharedPtr<FJsonValue>> Rows;
-                if (!bOk || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Rows))
-                {
-                    Done(false);
-                    return;
-                }
-                Inbox.Reset();
-                Trash.Reset();
-                for (const TSharedPtr<FJsonValue>& Value : Rows)
-                {
-                    const TSharedPtr<FJsonObject> Row = Value.IsValid() ? Value->AsObject() : nullptr;
-                    FNenLetter Letter;
-                    if (!ParseLetter(Row, Letter))
-                    {
-                        continue;
-                    }
-                    FString Sender, TrashedAt;
-                    Row->TryGetStringField(TEXT("sender"), Sender);
-                    Letter.bSentByMe = Sender == UserId;
-                    // Each side has its own trash: the sender's and the recipient's are separate columns
-                    const bool bTrashed = Row->TryGetStringField(
-                        Letter.bSentByMe ? TEXT("sender_trashed_at") : TEXT("trashed_at"), TrashedAt);
-                    (bTrashed ? Trash : Inbox).Add(MoveTemp(Letter));
-                }
-                OnInboxChanged.Broadcast();
-                Done(true);
-            });
+        if (PlayerNumber != 0)
+        {
+            FetchLetters(Done);
+            return;
+        }
+        // Mail rows show each writer's icon, so find out which player I am first.
+        // If that fails, still load the mail.
+        FetchCouple([this, Done](bool, bool, const FString&, bool) { FetchLetters(Done); });
     });
+}
+
+void UNenBackendSubsystem::FetchLetters(TFunction<void(bool)> Done)
+{
+    // Row-level security returns only letters I sent or that arrived for me
+    Rest(TEXT("GET"),
+         TEXT("mailbox?select=id,sender,message,items,sent_at,collected_at,trashed_at,sender_trashed_at")
+             TEXT("&order=sent_at.desc&limit=300"),
+         FString(),
+        [this, Done](bool bOk, const FString& Json)
+        {
+            TArray<TSharedPtr<FJsonValue>> Rows;
+            if (!bOk || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Rows))
+            {
+                Done(false);
+                return;
+            }
+            Inbox.Reset();
+            Trash.Reset();
+            for (const TSharedPtr<FJsonValue>& Value : Rows)
+            {
+                const TSharedPtr<FJsonObject> Row = Value.IsValid() ? Value->AsObject() : nullptr;
+                FNenLetter Letter;
+                if (!ParseLetter(Row, Letter))
+                {
+                    continue;
+                }
+                FString Sender, TrashedAt;
+                Row->TryGetStringField(TEXT("sender"), Sender);
+                Letter.bSentByMe = Sender == UserId;
+                // Each side has its own trash: the sender's and the recipient's are separate columns
+                const bool bTrashed = Row->TryGetStringField(
+                    Letter.bSentByMe ? TEXT("sender_trashed_at") : TEXT("trashed_at"), TrashedAt);
+                (bTrashed ? Trash : Inbox).Add(MoveTemp(Letter));
+            }
+            OnInboxChanged.Broadcast();
+            Done(true);
+        });
 }
 
 void UNenBackendSubsystem::FetchMailBP(FOnNenBackendDone OnDone)

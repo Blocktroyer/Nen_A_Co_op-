@@ -94,6 +94,17 @@ public:
 	void FetchCouple(TFunction<void(bool bOk, bool bHasCouple, const FString& InviteCode, bool bPartnerJoined)> Done);
 
 	UFUNCTION(BlueprintPure, Category = "Nen|Backend") FString GetUserId() const { return UserId; }
+	// Which half of the couple I am: 1 created the invite code, 2 joined with it, 0 not known yet.
+	// Known once the mail or the couple has been fetched.
+	UFUNCTION(BlueprintPure, Category = "Nen|Backend") int32 GetPlayerNumber() const { return PlayerNumber; }
+
+	// Which player wrote this letter: 1, 2, or 0 if not known yet
+	UFUNCTION(BlueprintPure, Category = "Nen|Mail")
+	int32 GetLetterPlayerNumber(const FNenLetter& Letter) const
+	{
+		return PlayerNumber == 0 ? 0 : Letter.bSentByMe ? PlayerNumber : 3 - PlayerNumber;
+	}
+
 	UFUNCTION(BlueprintPure, Category = "Nen|Backend") bool IsLoggedIn() const { return !AccessToken.IsEmpty(); }
 
 	// ---- World state (the `world` column of player_state) ----
@@ -182,6 +193,10 @@ private:
 	FString AccessToken;
 	FString RefreshToken;
 	FString UserId;
+	int32 PlayerNumber = 0;
+
+	// Loads Inbox and Trash; FetchMail makes sure we're signed in and know our player number first
+	void FetchLetters(TFunction<void(bool)> Done);
 
 	FString AuthSlot = TEXT("NenAuth");
 	bool bShutDown = false;   // set in Deinitialize; late HTTP replies are ignored after this
