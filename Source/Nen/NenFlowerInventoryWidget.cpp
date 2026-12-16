@@ -4,13 +4,15 @@
 #include "NenFlowerSlotWidget.h"
 #include "NenFlowerSubsystem.h"
 #include "CommonButtonBase.h"
-#include "Components/Image.h"
 #include "Components/TextBlock.h"
 #include "Components/UniformGridPanel.h"
 #include "Engine/GameInstance.h"
 
 namespace
 {
+	// The blank slot's Uid, so it can be found and selected like any flower
+	const FGuid BlankSlotUid(0x4E656E, 0x426C616E, 0x6B, 1);
+
 	UNenFlowerSubsystem* GetInventoryFlowers(const UUserWidget* Widget)
 	{
 		const UGameInstance* GameInstance = Widget ? Widget->GetGameInstance() : nullptr;
@@ -105,6 +107,14 @@ void UNenFlowerInventoryWidget::Refresh()
 		}
 	}
 
+	const bool bHasFlowers = Items.Num() > 0;
+	if (bHasFlowers && Mode == ENenFlowerInventoryMode::PickAttachment)
+	{
+		FNenFlowerItem Blank;
+		Blank.Uid = BlankSlotUid;
+		Items.Insert(Blank, 0);
+	}
+
 	if (SlotClass)
 	{
 		const int32 PerRow = FMath::Max(1, Columns);
@@ -123,7 +133,7 @@ void UNenFlowerInventoryWidget::Refresh()
 
 	if (EmptyMessage)
 	{
-		EmptyMessage->SetVisibility(Items.Num() == 0 ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+		EmptyMessage->SetVisibility(bHasFlowers ? ESlateVisibility::Collapsed : ESlateVisibility::SelfHitTestInvisible);
 	}
 
 	// The chosen flower may have gone (sent, cleared): forget it
@@ -286,6 +296,10 @@ void UNenFlowerInventoryWidget::UpdateSelectButton()
 
 void UNenFlowerInventoryWidget::ShowDetails(const FNenFlowerItem* Flower)
 {
+	if (Flower && Flower->IsBlank())
+	{
+		Flower = nullptr;   // the blank slot has nothing to show
+	}
 	if (DetailPanel)
 	{
 		DetailPanel->SetVisibility(Flower ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Hidden);
@@ -299,7 +313,7 @@ void UNenFlowerInventoryWidget::ShowDetails(const FNenFlowerItem* Flower)
 
 	if (DetailIcon)
 	{
-		UNenFlowerSubsystem::SetFlowerIcon(DetailIcon, Flower->FlowerId, Flower->Color);
+		UNenFlowerSlotWidget::ShowFlowerOn(DetailIcon, Flower->FlowerId, Flower->Color);
 	}
 	if (DetailName)
 	{

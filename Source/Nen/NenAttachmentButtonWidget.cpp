@@ -87,7 +87,14 @@ void UNenAttachmentButtonWidget::OpenFlowerPicker()
 
 void UNenAttachmentButtonWidget::HandleFlowerChosen(const FNenFlowerItem& Flower)
 {
-	SetAttachedFlower(Flower);
+	if (Flower.IsBlank())
+	{
+		ClearAttachment();   // the picker's blank slot: no flower
+	}
+	else
+	{
+		SetAttachedFlower(Flower);
+	}
 	// Back to this button for keyboard / gamepad
 	SetFocus();
 }

@@ -38,9 +38,7 @@ void UNenMailRowWidget::UpdateRow()
 	const FText Sender = Letter.bSentByMe ? MeName
 		: Letter.From.IsEmpty() ? UnnamedPartner
 		: FText::FromString(Letter.From);
-	FFormatNamedArguments Args;
-	Args.Add(TEXT("Sender"), Sender);
-	FromText->SetText(FText::Format(FromFormat, Args));
+	FromText->SetText(Sender);
 
 	TArray<FString> Lines;
 	Letter.Body.ParseIntoArrayLines(Lines);

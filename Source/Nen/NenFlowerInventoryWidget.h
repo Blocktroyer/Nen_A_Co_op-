@@ -8,7 +8,6 @@
 #include "NenFlowerInventoryWidget.generated.h"
 
 class UCommonButtonBase;
-class UImage;
 class UNenFlowerSlotWidget;
 class UTextBlock;
 class UUniformGridPanel;
@@ -33,13 +32,15 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnNenInventoryClosed);
  *    EmptyMessage      (any widget, optional)          - shown instead when there are no flowers
  *  Right (the details of the hovered flower; all optional):
  *    DetailPanel       (any widget)    - hidden while no flower is shown
- *    DetailIcon        (Image)         - big icon
+ *    DetailIcon        (a flower slot, e.g. WBP_FlowerSlot, or an Image) - big icon; a slot is display only
  *    DetailName        (Text)          - "Blue Tulip"
  *    DetailDescription (Text)          - the description plus the colour's text
  *    DetailFrom        (Text)          - "Picked by you" / "From Sam"
  *    DetailNote        (Text)          - received flowers: the letter they came in
  *    SelectButton      (Common Button) - bottom right; only shown when picking an attachment
  *    CloseButton       (Common Button) - closes the screen
+ *
+ *  Picking an attachment also shows a blank slot first: choosing it takes the flower off the letter.
  *
  *  Browse: Open Inventory. Picking an attachment: Open For Attachment; the player clicks a flower and
  *  then Select (or double-clicks it), On Flower Chosen fires with that flower and the screen closes.
@@ -86,7 +87,7 @@ public:
 	UFUNCTION(BlueprintPure, Category="Flower Inventory")
 	bool GetChosenFlower(FNenFlowerItem& OutFlower) const;
 
-	/** Picking an attachment: the player chose this flower. The screen closes right after. */
+	/** Picking an attachment: the player chose this flower, or the blank slot (Flower Id is None). The screen closes right after. */
 	UPROPERTY(BlueprintAssignable, Category="Flower Inventory")
 	FOnNenFlowerChosen OnFlowerChosen;
 
@@ -139,7 +140,7 @@ protected:
 	TObjectPtr<UWidget> DetailPanel;
 
 	UPROPERTY(meta=(BindWidgetOptional))
-	TObjectPtr<UImage> DetailIcon;
+	TObjectPtr<UWidget> DetailIcon;
 
 	UPROPERTY(meta=(BindWidgetOptional))
 	TObjectPtr<UTextBlock> DetailName;

@@ -129,5 +129,8 @@ struct FNenFlowerItem
 	/** When it was picked, or when the letter was sent (UTC) */
 	UPROPERTY(BlueprintReadOnly, Category="Flower")
 	FDateTime ObtainedAt;
+
+	/** The attachment picker's blank slot: choosing it means "no flower" */
+	bool IsBlank() const { return FlowerId.IsNone(); }
 };
 

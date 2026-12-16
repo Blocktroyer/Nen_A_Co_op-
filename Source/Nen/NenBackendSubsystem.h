@@ -42,8 +42,8 @@ struct FNenLetter
 {
 	GENERATED_BODY()
 	UPROPERTY(BlueprintReadOnly, Category = "Nen|Mail") FString Id;
-	// The three boxes of the letter: "Dear {To}", "{Body}", "From {From}".
-	// From is also the sender name shown in the mail list.
+	// The three boxes of the letter: "Dear {To},", "{Body}", "Love, {From}".
+	// To and From are only the names, tidied by FormatName. From is also the name in the mail list.
 	UPROPERTY(BlueprintReadOnly, Category = "Nen|Mail") FString To;
 	UPROPERTY(BlueprintReadOnly, Category = "Nen|Mail") FString Body;
 	UPROPERTY(BlueprintReadOnly, Category = "Nen|Mail") FString From;
@@ -159,6 +159,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Nen|Mail")
 	void SendPigeonBP(const FString& To, const FString& Body, const FString& From, const TArray<FNenAttachment>& Attachments,
 					  FOnNenBackendDone OnDone);
+
+	// Tidy a name typed on a letter: "  mary ann," -> "Mary Ann". Also drops a greeting typed along
+	// with it ("Dear sam," -> "Sam", "Love, sam" -> "Sam"), which older letters have.
+	UFUNCTION(BlueprintPure, Category = "Nen|Mail")
+	static FString FormatName(const FString& Name);
+
+	// Just the capitals: the first letter of each word. The rest is left as typed.
+	static FString CapitalizeName(const FString& Name);
 
 	// Clear the unread icon on received letters (Inbox or Trash), here and on the server
 	UFUNCTION(BlueprintCallable, Category = "Nen|Mail")

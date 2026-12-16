@@ -199,6 +199,54 @@ static void UnpackLetterText(const FString& Message, FNenLetter& Out)
     Out.Body = Message;
 }
 
+FString UNenBackendSubsystem::CapitalizeName(const FString& Name)
+{
+    FString Out = Name;
+    bool bWordStart = true;
+    for (TCHAR& Char : Out)
+    {
+        if (bWordStart)
+        {
+            Char = FChar::ToUpper(Char);
+        }
+        // The rest of the word is left as typed, so "McKay" stays "McKay"
+        bWordStart = FChar::IsWhitespace(Char) || Char == TEXT('-');
+    }
+    return Out;
+}
+
+FString UNenBackendSubsystem::FormatName(const FString& Name)
+{
+    FString Out = Name.TrimStartAndEnd();
+    for (const TCHAR* Greeting : { TEXT("Dear"), TEXT("Love") })
+    {
+        // Only as a separate word: "Lovell" is a name
+        const int32 Length = FCString::Strlen(Greeting);
+        if (Out.StartsWith(Greeting, ESearchCase::IgnoreCase) && Out.Len() > Length
+            && (Out[Length] == TEXT(',') || FChar::IsWhitespace(Out[Length])))
+        {
+            Out.RightChopInline(Length);
+            break;
+        }
+    }
+    auto IsFiller = [](TCHAR Char) { return Char == TEXT(',') || FChar::IsWhitespace(Char); };
+    while (!Out.IsEmpty() && IsFiller(Out[0]))
+    {
+        Out.RightChopInline(1);
+    }
+    while (!Out.IsEmpty() && IsFiller(Out[Out.Len() - 1]))
+    {
+        Out.LeftChopInline(1);
+    }
+    return CapitalizeName(Out);
+}
+
+// An empty flower slot, not a flower: letters don't need one
+static bool IsRealFlower(FName FlowerId)
+{
+    return !FlowerId.IsNone();
+}
+
 static bool ParseLetter(const TSharedPtr<FJsonObject>& Row, FNenLetter& Out)
 {
     if (!Row.IsValid() || !Row->TryGetStringField(TEXT("id"), Out.Id))
@@ -208,6 +256,8 @@ static bool ParseLetter(const TSharedPtr<FJsonObject>& Row, FNenLetter& Out)
     FString Message;
     Row->TryGetStringField(TEXT("message"), Message);
     UnpackLetterText(Message, Out);
+    Out.To = UNenBackendSubsystem::FormatName(Out.To);
+    Out.From = UNenBackendSubsystem::FormatName(Out.From);
     FString CollectedAt;
     Out.bRead = Row->TryGetStringField(TEXT("collected_at"), CollectedAt);   // null = unread
     const TArray<TSharedPtr<FJsonValue>>* Items = nullptr;
@@ -234,6 +284,10 @@ static bool ParseLetter(const TSharedPtr<FJsonObject>& Row, FNenLetter& Out)
                 continue;
             }
             Attachment.FlowerId = FName(*FlowerId);
+            if (!IsRealFlower(Attachment.FlowerId))
+            {
+                continue;
+            }
             Out.Attachments.Add(MoveTemp(Attachment));
         }
     }
@@ -315,6 +369,10 @@ void UNenBackendSubsystem::SendPigeon(const FString& To, const FString& Body, co
     TArray<TSharedPtr<FJsonValue>> Items;
     for (const FNenAttachment& Attachment : Attachments)
     {
+        if (!IsRealFlower(Attachment.FlowerId))
+        {
+            continue;
+        }
         TSharedRef<FJsonObject> Item = MakeShared<FJsonObject>();
         Item->SetStringField(TEXT("flower"), Attachment.FlowerId.ToString());
         Item->SetStringField(TEXT("color"), NenFlowerColor::ToString(Attachment.Color));

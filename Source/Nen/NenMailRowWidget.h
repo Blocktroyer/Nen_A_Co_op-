@@ -18,7 +18,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnNenMailRowClicked, FNenLetter, Le
  *  Base class of WBP_MailRow. Needs these widgets, by name:
  *    MailRow      (Button) - the whole row; clicking it fires On Row Clicked
  *    Icon         (Image)  - Player One Icon or Player Two Icon, whoever wrote the letter
- *    FromText     (Text)   - "From: Me" or "From: <name>"
+ *    FromText     (Text)   - who wrote it: "Me", or your partner's name as they signed it
  *    PreviewText  (Text)   - the first lines of the letter
  *  Create it with Letter set, or call Set Letter.
  */
@@ -54,15 +54,11 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Mail Row")
 	TObjectPtr<UTexture2D> PlayerTwoIcon;
 
-	/** {Sender} becomes the sender's name */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Mail Row")
-	FText FromFormat = NSLOCTEXT("NenMailRow", "From", "From: {Sender}");
-
 	/** Sender shown on letters you wrote */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Mail Row")
 	FText MeName = NSLOCTEXT("NenMailRow", "Me", "Me");
 
-	/** Sender shown when your partner left From empty */
+	/** Sender shown when your partner didn't sign the letter */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Mail Row")
 	FText UnnamedPartner = NSLOCTEXT("NenMailRow", "Partner", "Partner");
 

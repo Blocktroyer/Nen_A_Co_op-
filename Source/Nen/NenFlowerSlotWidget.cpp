@@ -25,9 +25,37 @@ void UNenFlowerSlotWidget::SetFlower(const FNenFlowerItem& InFlower, UNenFlowerI
 {
 	Flower = InFlower;
 	Inventory = InInventory;
-	UNenFlowerSubsystem::SetFlowerIcon(FlowerIcon, Flower.FlowerId, Flower.Color);
+	const bool bBlank = Flower.IsBlank();
+	if (!bBlank)
+	{
+		UNenFlowerSubsystem::SetFlowerIcon(FlowerIcon, Flower.FlowerId, Flower.Color);
+	}
+	// Hidden rather than collapsed, so the blank slot keeps the size of the others
+	FlowerIcon->SetVisibility(bBlank ? ESlateVisibility::Hidden : ESlateVisibility::HitTestInvisible);
+	if (EmptyIcon)
+	{
+		EmptyIcon->SetVisibility(bBlank ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	}
 	bChosen = false;
 	UpdateState();   // SetFlowerIcon reset the tint
+}
+
+void UNenFlowerSlotWidget::ShowFlowerOn(UWidget* Widget, FName FlowerId, ENenFlowerColor Color)
+{
+	if (UNenFlowerSlotWidget* FlowerSlot = Cast<UNenFlowerSlotWidget>(Widget))
+	{
+		FNenFlowerItem Item;
+		Item.FlowerId = FlowerId;
+		Item.Color = Color;
+		FlowerSlot->SetFlower(Item, nullptr);
+		// Not SetIsEnabled(false): that would gray out the flower too
+		FlowerSlot->SetVisibility(ESlateVisibility::HitTestInvisible);
+		FlowerSlot->SetIsFocusable(false);
+	}
+	else
+	{
+		UNenFlowerSubsystem::SetFlowerIcon(Cast<UImage>(Widget), FlowerId, Color);
+	}
 }
 
 void UNenFlowerSlotWidget::SetChosen(bool bInChosen)

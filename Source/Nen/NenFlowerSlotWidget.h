@@ -16,6 +16,7 @@ class UNenFlowerInventoryWidget;
  *    FlowerIcon      (Image, required)        - the flower's icon (its colour's own icon from the table)
  *    SelectedIcon    (any widget, optional)   - shown only while this flower is selected (e.g. the white box)
  *    UnselectedIcon  (any widget, optional)   - shown only while it isn't (e.g. the normal frame)
+ *    EmptyIcon       (any widget, optional)   - shown only on the blank "no flower" slot (e.g. an X)
  *  Two states: selected (pressed) and not selected. The button Style's Selected brushes are used while
  *  selected and its Normal brushes otherwise; the icon uses Selected Icon Tint / Icon Tint to match.
  *  The inventory widget creates these; you don't place them yourself.
@@ -32,6 +33,12 @@ public:
 
 	UFUNCTION(BlueprintPure, Category="Flower Inventory")
 	FNenFlowerItem GetFlower() const { return Flower; }
+
+	/**
+	 *  Show a flower on Widget, which is either an Image or a flower slot used only for display:
+	 *  the slot then can't be hovered, clicked or focused.
+	 */
+	static void ShowFlowerOn(UWidget* Widget, FName FlowerId, ENenFlowerColor Color);
 
 	/** The pressed flower: shows Selected Icon */
 	void SetChosen(bool bInChosen);
@@ -67,6 +74,9 @@ protected:
 
 	UPROPERTY(meta=(BindWidgetOptional))
 	TObjectPtr<UWidget> UnselectedIcon;
+
+	UPROPERTY(meta=(BindWidgetOptional))
+	TObjectPtr<UWidget> EmptyIcon;
 
 private:
 
