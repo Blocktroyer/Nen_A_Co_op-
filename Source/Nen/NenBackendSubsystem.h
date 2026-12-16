@@ -42,8 +42,8 @@ struct FNenLetter
 {
 	GENERATED_BODY()
 	UPROPERTY(BlueprintReadOnly, Category = "Nen|Mail") FString Id;
-	// The three boxes of the letter: "Dear {To}", "{Body}", "From {From}".
-	// From is also the sender name shown in the mail list.
+	// The three boxes of the letter: "Dear {To},", "{Body}", "Love, {From}".
+	// To and From are only the names, tidied by FormatName. From is also the name in the mail list.
 	UPROPERTY(BlueprintReadOnly, Category = "Nen|Mail") FString To;
 	UPROPERTY(BlueprintReadOnly, Category = "Nen|Mail") FString Body;
 	UPROPERTY(BlueprintReadOnly, Category = "Nen|Mail") FString From;
@@ -94,6 +94,17 @@ public:
 	void FetchCouple(TFunction<void(bool bOk, bool bHasCouple, const FString& InviteCode, bool bPartnerJoined)> Done);
 
 	UFUNCTION(BlueprintPure, Category = "Nen|Backend") FString GetUserId() const { return UserId; }
+	// Which half of the couple I am: 1 created the invite code, 2 joined with it, 0 not known yet.
+	// Known once the mail or the couple has been fetched.
+	UFUNCTION(BlueprintPure, Category = "Nen|Backend") int32 GetPlayerNumber() const { return PlayerNumber; }
+
+	// Which player wrote this letter: 1, 2, or 0 if not known yet
+	UFUNCTION(BlueprintPure, Category = "Nen|Mail")
+	int32 GetLetterPlayerNumber(const FNenLetter& Letter) const
+	{
+		return PlayerNumber == 0 ? 0 : Letter.bSentByMe ? PlayerNumber : 3 - PlayerNumber;
+	}
+
 	UFUNCTION(BlueprintPure, Category = "Nen|Backend") bool IsLoggedIn() const { return !AccessToken.IsEmpty(); }
 
 	// ---- World state (the `world` column of player_state) ----
@@ -149,6 +160,14 @@ public:
 	void SendPigeonBP(const FString& To, const FString& Body, const FString& From, const TArray<FNenAttachment>& Attachments,
 					  FOnNenBackendDone OnDone);
 
+	// Tidy a name typed on a letter: "  mary ann," -> "Mary Ann". Also drops a greeting typed along
+	// with it ("Dear sam," -> "Sam", "Love, sam" -> "Sam"), which older letters have.
+	UFUNCTION(BlueprintPure, Category = "Nen|Mail")
+	static FString FormatName(const FString& Name);
+
+	// Just the capitals: the first letter of each word. The rest is left as typed.
+	static FString CapitalizeName(const FString& Name);
+
 	// Clear the unread icon on received letters (Inbox or Trash), here and on the server
 	UFUNCTION(BlueprintCallable, Category = "Nen|Mail")
 	void MarkLettersRead(const TArray<FString>& LetterIds);
@@ -182,6 +201,10 @@ private:
 	FString AccessToken;
 	FString RefreshToken;
 	FString UserId;
+	int32 PlayerNumber = 0;
+
+	// Loads Inbox and Trash; FetchMail makes sure we're signed in and know our player number first
+	void FetchLetters(TFunction<void(bool)> Done);
 
 	FString AuthSlot = TEXT("NenAuth");
 	bool bShutDown = false;   // set in Deinitialize; late HTTP replies are ignored after this

@@ -5,6 +5,7 @@
 #include "NenInteractableComponent.h"
 #include "NenInteractPromptWidget.h"
 #include "NenFlowerSubsystem.h"
+#include "NenFlowerInventoryWidget.h"
 #include "HikeMovementComponent.h"
 #include "Engine/GameInstance.h"
 #include "Blueprint/UserWidget.h"
@@ -56,6 +57,10 @@ void AHikePlayerController::SetupInputComponent()
 	{
 		Input->BindAction(InteractAction, ETriggerEvent::Started, this, &AHikePlayerController::Interact);
 	}
+	if (InventoryAction)
+	{
+		Input->BindAction(InventoryAction, ETriggerEvent::Started, this, &AHikePlayerController::ToggleInventory);
+	}
 }
 
 void AHikePlayerController::Interact()
@@ -63,6 +68,10 @@ void AHikePlayerController::Interact()
 	if (bGameplayInputLocked)
 	{
 		HandleContinuePressed();
+		return;
+	}
+	if (IsInventoryOpen())
+	{
 		return;
 	}
 	if (UNenInteractableComponent* Interactable = GetBestInteractable())
@@ -150,6 +159,12 @@ void AHikePlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	{
 		InteractPrompt->RemoveFromParent();
 		InteractPrompt = nullptr;
+	}
+	if (InventoryWidget)
+	{
+		InventoryWidget->OnInventoryClosed.RemoveDynamic(this, &AHikePlayerController::HandleInventoryClosed);
+		InventoryWidget->RemoveFromParent();
+		InventoryWidget = nullptr;
 	}
 	Super::EndPlay(EndPlayReason);
 }
@@ -266,23 +281,106 @@ void AHikePlayerController::SetGameplayInputLocked(bool bLocked)
 	bGameplayInputLocked = bLocked;
 	if (bLocked)
 	{
-		// Let go of everything and stand still
-		if (AHikeCharacter* Hike = GetHikeCharacter())
-		{
-			Hike->HikeJumpReleased();
-			Hike->SetWantsToRun(false);
-			if (UCharacterMovementComponent* Move = Hike->GetCharacterMovement())
-			{
-				Move->StopMovementImmediately();
-			}
-		}
-		bRunToggledOn = false;
-		bMoveBasisValid = false;
+		CloseInventory();
+		StopPawn();
 	}
 	else
 	{
 		ContinuePromptText = FText::GetEmpty();
 	}
+	UpdateInteractPrompt();
+}
+
+void AHikePlayerController::StopPawn()
+{
+	// Let go of everything and stand still
+	if (AHikeCharacter* Hike = GetHikeCharacter())
+	{
+		Hike->HikeJumpReleased();
+		Hike->SetWantsToRun(false);
+		if (UCharacterMovementComponent* Move = Hike->GetCharacterMovement())
+		{
+			Move->StopMovementImmediately();
+		}
+	}
+	bRunToggledOn = false;
+	bMoveBasisValid = false;
+}
+
+// ---------------------------------------------------------------- inventory
+
+bool AHikePlayerController::IsInventoryOpen() const
+{
+	return InventoryWidget && InventoryWidget->IsInViewport();
+}
+
+void AHikePlayerController::ToggleInventory()
+{
+	if (IsInventoryOpen())
+	{
+		CloseInventory();
+	}
+	else
+	{
+		OpenInventory();
+	}
+}
+
+void AHikePlayerController::OpenInventory()
+{
+	if (IsInventoryOpen() || bGameplayInputLocked || !IsLocalPlayerController())
+	{
+		return;
+	}
+	// Another menu (mailbox, letter) already has the mouse: leave it alone
+	if (bShowMouseCursor)
+	{
+		UE_LOG(LogNen, Log, TEXT("Inventory: not opened, another menu is open (mouse cursor shown)"));
+		return;
+	}
+	if (!InventoryWidgetClass)
+	{
+		UE_LOG(LogNen, Warning, TEXT("%s: Inventory Widget Class isn't set in Class Defaults, so the inventory can't open."), *GetName());
+		return;
+	}
+	if (!InventoryWidget)
+	{
+		InventoryWidget = CreateWidget<UNenFlowerInventoryWidget>(this, InventoryWidgetClass);
+		if (!InventoryWidget)
+		{
+			return;
+		}
+		InventoryWidget->OnInventoryClosed.AddUniqueDynamic(this, &AHikePlayerController::HandleInventoryClosed);
+	}
+
+	StopPawn();
+	InventoryWidget->OpenInventory();
+	InventoryWidget->AddToPlayerScreen(10);
+
+	FInputModeGameAndUI Mode;
+	Mode.SetWidgetToFocus(InventoryWidget->TakeWidget());
+	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	Mode.SetHideCursorDuringCapture(false);
+	SetInputMode(Mode);
+	SetShowMouseCursor(true);
+	InventoryWidget->FocusFirstFlower();
+	UpdateInteractPrompt();
+}
+
+void AHikePlayerController::CloseInventory()
+{
+	if (IsInventoryOpen())
+	{
+		// HandleInventoryClosed restores game input once it's off the screen
+		InventoryWidget->CloseInventory();
+	}
+}
+
+void AHikePlayerController::HandleInventoryClosed()
+{
+	// Closed by Esc / Menu, its Close button, or anything else
+	SetInputMode(FInputModeGameOnly());
+	SetShowMouseCursor(false);
 	UpdateInteractPrompt();
 }
 
@@ -317,7 +415,7 @@ AHikeCharacter* AHikePlayerController::GetHikeCharacter() const
 
 void AHikePlayerController::HandleMove(const FInputActionValue& Value)
 {
-	if (bGameplayInputLocked)
+	if (IsGameplayBlocked())
 	{
 		return;
 	}
@@ -359,7 +457,7 @@ void AHikePlayerController::HandleMoveReleased()
 
 void AHikePlayerController::HandleLook(const FInputActionValue& Value)
 {
-	if (bGameplayInputLocked)
+	if (IsGameplayBlocked())
 	{
 		return;
 	}
@@ -373,6 +471,10 @@ void AHikePlayerController::HandleJumpPressed()
 	if (bGameplayInputLocked)
 	{
 		HandleContinuePressed();
+		return;
+	}
+	if (IsInventoryOpen())
+	{
 		return;
 	}
 	if (AHikeCharacter* Hike = GetHikeCharacter())
@@ -391,7 +493,7 @@ void AHikePlayerController::HandleJumpReleased()
 
 void AHikePlayerController::HandleRunPressed()
 {
-	if (bGameplayInputLocked)
+	if (IsGameplayBlocked())
 	{
 		return;
 	}
