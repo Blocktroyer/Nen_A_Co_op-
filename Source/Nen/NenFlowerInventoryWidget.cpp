@@ -11,7 +11,7 @@
 
 namespace
 {
-	UNenFlowerSubsystem* GetFlowers(const UUserWidget* Widget)
+	UNenFlowerSubsystem* GetInventoryFlowers(const UUserWidget* Widget)
 	{
 		const UGameInstance* GameInstance = Widget ? Widget->GetGameInstance() : nullptr;
 		return GameInstance ? GameInstance->GetSubsystem<UNenFlowerSubsystem>() : nullptr;
@@ -34,7 +34,7 @@ void UNenFlowerInventoryWidget::NativeOnInitialized()
 void UNenFlowerInventoryWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
-	if (UNenFlowerSubsystem* Flowers = GetFlowers(this))
+	if (UNenFlowerSubsystem* Flowers = GetInventoryFlowers(this))
 	{
 		Flowers->OnInventoryChanged.AddUniqueDynamic(this, &UNenFlowerInventoryWidget::HandleInventoryChanged);
 	}
@@ -44,7 +44,7 @@ void UNenFlowerInventoryWidget::NativeConstruct()
 
 void UNenFlowerInventoryWidget::NativeDestruct()
 {
-	if (UNenFlowerSubsystem* Flowers = GetFlowers(this))
+	if (UNenFlowerSubsystem* Flowers = GetInventoryFlowers(this))
 	{
 		Flowers->OnInventoryChanged.RemoveDynamic(this, &UNenFlowerInventoryWidget::HandleInventoryChanged);
 	}
@@ -84,7 +84,7 @@ void UNenFlowerInventoryWidget::Refresh()
 	FlowerGrid->ClearChildren();
 	Slots.Reset();
 
-	UNenFlowerSubsystem* Flowers = GetFlowers(this);
+	UNenFlowerSubsystem* Flowers = GetInventoryFlowers(this);
 	TArray<FNenFlowerItem> Items;
 	if (Flowers)
 	{

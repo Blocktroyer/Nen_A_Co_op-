@@ -8,7 +8,7 @@
 
 namespace
 {
-	UNenFlowerSubsystem* GetFlowers(const UUserWidget* Widget)
+	UNenFlowerSubsystem* GetAttachmentFlowers(const UUserWidget* Widget)
 	{
 		const UGameInstance* GameInstance = Widget ? Widget->GetGameInstance() : nullptr;
 		return GameInstance ? GameInstance->GetSubsystem<UNenFlowerSubsystem>() : nullptr;
@@ -24,7 +24,7 @@ void UNenAttachmentButtonWidget::NativeOnInitialized()
 void UNenAttachmentButtonWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
-	if (UNenFlowerSubsystem* Flowers = GetFlowers(this))
+	if (UNenFlowerSubsystem* Flowers = GetAttachmentFlowers(this))
 	{
 		Flowers->OnInventoryChanged.AddUniqueDynamic(this, &UNenAttachmentButtonWidget::HandleInventoryChanged);
 	}
@@ -32,7 +32,7 @@ void UNenAttachmentButtonWidget::NativeConstruct()
 
 void UNenAttachmentButtonWidget::NativeDestruct()
 {
-	if (UNenFlowerSubsystem* Flowers = GetFlowers(this))
+	if (UNenFlowerSubsystem* Flowers = GetAttachmentFlowers(this))
 	{
 		Flowers->OnInventoryChanged.RemoveDynamic(this, &UNenAttachmentButtonWidget::HandleInventoryChanged);
 	}
@@ -134,7 +134,7 @@ TArray<FGuid> UNenAttachmentButtonWidget::GetAttachedFlowerUids() const
 void UNenAttachmentButtonWidget::HandleInventoryChanged()
 {
 	// The attached flower left the inventory (sent, cleared): take it off the letter
-	const UNenFlowerSubsystem* Flowers = GetFlowers(this);
+	const UNenFlowerSubsystem* Flowers = GetAttachmentFlowers(this);
 	if (bHasFlower && Flowers && !Flowers->Picked.ContainsByPredicate(
 		[this](const FNenFlowerItem& Item) { return Item.Uid == Attached.Uid; }))
 	{
