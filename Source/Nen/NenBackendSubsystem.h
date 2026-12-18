@@ -144,6 +144,10 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Nen|Mail")
 	FOnNenInboxChanged OnInboxChanged;
 
+	// I sent a letter and the server accepted it (mailboxes send their pigeon off after this)
+	UPROPERTY(BlueprintAssignable, Category = "Nen|Mail")
+	FOnNenInboxChanged OnLetterSent;
+
 	// Reload Inbox and Trash from the server (signs in first if needed)
 	void FetchMail(TFunction<void(bool)> Done);
 
