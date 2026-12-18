@@ -404,6 +404,10 @@ void UNenBackendSubsystem::SendPigeon(const FString& To, const FString& Body, co
                 Inbox.Insert(MoveTemp(Letter), 0);
                 OnInboxChanged.Broadcast();
             }
+            if (bOk)
+            {
+                OnLetterSent.Broadcast();
+            }
             Done(bOk, Json);
         });
     });
