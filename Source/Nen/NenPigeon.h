@@ -16,12 +16,14 @@ enum class ENenPigeonState : uint8
 	Away,
 	/** Flying in from the peak's direction */
 	Arriving,
-	/** Dropping onto the mailbox (Land Montage) */
+	/** Just touched down on the mailbox: the Land Montage plays, standing on it */
 	Landing,
 	/** Sitting on the mailbox, with an idle break now and then */
 	Idle,
 	/** Taking off (Take Off Montage), then flying toward the peak until it's far enough to remove */
 	Leaving,
+	/** Idle for Sit Delay: it settles down and sits on the mailbox (the ABP's sit loop), with no idle breaks */
+	Sitting,
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnNenPigeonStateChanged, ENenPigeonState, NewState);
@@ -62,6 +64,10 @@ public:
 	UFUNCTION(BlueprintPure, Category="Pigeon")
 	bool IsFlying() const;
 
+	/** Sitting down on the mailbox: the ABP plays the sit loop */
+	UFUNCTION(BlueprintPure, Category="Pigeon")
+	bool IsSitting() const { return State == ENenPigeonState::Sitting; }
+
 	UPROPERTY(BlueprintAssignable, Category="Pigeon")
 	FOnNenPigeonStateChanged OnStateChanged;
 
@@ -77,7 +83,7 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Pigeon")
 	TObjectPtr<USkeletalMeshComponent> Mesh;
 
-	/** Played once on landing; landing takes as long as it does */
+	/** Played once after touching down, standing on the perch. Idle starts when it ends. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pigeon|Animation")
 	TObjectPtr<UAnimMontage> LandMontage;
 
@@ -93,9 +99,9 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pigeon|Animation", meta=(ClampMin=0))
 	FVector2D IdleBreakInterval = FVector2D(4.f, 9.f);
 
-	/** Landing time when there's no Land Montage */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pigeon|Animation", meta=(ClampMin=0.1, Units="s"))
-	float LandDuration = 0.8f;
+	/** After this long idling on the mailbox, it sits down (0: never) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pigeon|Animation", meta=(ClampMin=0, Units="s"))
+	float SitDelay = 60.f;
 
 	/** Take-off time when there's no Take Off Montage */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pigeon|Animation", meta=(ClampMin=0, Units="s"))
@@ -134,6 +140,7 @@ private:
 	void StartFlyingAway();
 	void PlayIdleBreak();
 	void ScheduleIdleBreak();
+	void StartSitting();
 
 	/** Plays the montage and returns how long it lasts, or Fallback if there isn't one */
 	float PlayMontage(UAnimMontage* Montage, float Fallback);
@@ -161,5 +168,6 @@ private:
 
 	FTimerHandle PhaseTimer;
 	FTimerHandle IdleBreakTimer;
+	FTimerHandle SitTimer;
 	int32 LastIdleBreak = INDEX_NONE;
 };

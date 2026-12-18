@@ -4,6 +4,7 @@
 #include "Components/SphereComponent.h"
 #include "Components/ArrowComponent.h"
 #include "EngineUtils.h"
+#include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "TimerManager.h"
@@ -59,13 +60,8 @@ void ANenMailbox::BeginPlay()
 
 	PigeonRadius->OnComponentBeginOverlap.AddDynamic(this, &ANenMailbox::HandlePigeonRadiusBegin);
 	PigeonRadius->OnComponentEndOverlap.AddDynamic(this, &ANenMailbox::HandlePigeonRadiusEnd);
-	// Overlaps from before BeginPlay (the player spawned next to the mailbox) don't fire the event
-	TArray<AActor*> Inside;
-	PigeonRadius->GetOverlappingActors(Inside, APawn::StaticClass());
-	if (Inside.ContainsByPredicate([](const AActor* Actor) { return IsPlayer(Actor); }))
-	{
-		PlayerEntered();
-	}
+	// The player may already be inside, or spawn inside before they're possessed
+	StartLookingForPlayer();
 }
 
 void ANenMailbox::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -76,7 +72,9 @@ void ANenMailbox::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		Backend->OnInboxChanged.RemoveDynamic(this, &ANenMailbox::HandleInboxChanged);
 		Backend->OnLetterSent.RemoveDynamic(this, &ANenMailbox::HandleLetterSent);
 	}
-	GetWorldTimerManager().ClearTimer(PigeonLeaveTimer);
+	GetWorldTimerManager().ClearTimer(PigeonWaitTimer);
+	GetWorldTimerManager().ClearTimer(ArrivalTimer);
+	GetWorldTimerManager().ClearTimer(LookForPlayerTimer);
 	if (Pigeon)
 	{
 		Pigeon->Destroy();
@@ -87,6 +85,11 @@ void ANenMailbox::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void ANenMailbox::HandleInteracted(AActor* Interactor)
 {
+	// Only one mail screen is open at a time
+	for (TActorIterator<ANenMailbox> It(GetWorld()); It; ++It)
+	{
+		It->bOpen = false;
+	}
 	bOpen = true;
 	bSentWhileOpen = false;
 	OnOpened(Interactor);
@@ -112,6 +115,37 @@ void ANenMailbox::HandlePigeonRadiusBegin(UPrimitiveComponent*, AActor* OtherAct
 	{
 		PlayerEntered();
 	}
+	else if (Cast<APawn>(OtherActor))
+	{
+		// A pawn that isn't controlled yet: the player's character fires this just before it's possessed
+		StartLookingForPlayer();
+	}
+}
+
+void ANenMailbox::StartLookingForPlayer()
+{
+	LookForPlayerTries = 0;
+	GetWorldTimerManager().SetTimer(LookForPlayerTimer, this, &ANenMailbox::LookForPlayer, 0.2f, true, 0.01f);
+}
+
+void ANenMailbox::LookForPlayer()
+{
+	if (IsPlayerInsideRadius())
+	{
+		GetWorldTimerManager().ClearTimer(LookForPlayerTimer);
+		PlayerEntered();
+	}
+	else if (++LookForPlayerTries >= 25)   // 5 seconds
+	{
+		GetWorldTimerManager().ClearTimer(LookForPlayerTimer);
+	}
+}
+
+bool ANenMailbox::IsPlayerInsideRadius() const
+{
+	TArray<AActor*> Inside;
+	PigeonRadius->GetOverlappingActors(Inside, APawn::StaticClass());
+	return Inside.ContainsByPredicate([](const AActor* Actor) { return IsPlayer(Actor); });
 }
 
 void ANenMailbox::HandlePigeonRadiusEnd(UPrimitiveComponent*, AActor* OtherActor, UPrimitiveComponent*, int32)
@@ -120,21 +154,34 @@ void ANenMailbox::HandlePigeonRadiusEnd(UPrimitiveComponent*, AActor* OtherActor
 	{
 		return;
 	}
-	bWaitForNextVisit = false;   // next time they walk in, the pigeon comes again
+	// If it's out delivering, a new one comes when they return
+	bWaitForNextVisit = false;
+	GetWorldTimerManager().ClearTimer(ArrivalTimer);   // left before it showed up: start over next time
 	if (Pigeon)
 	{
-		// Stepping out and back in within the delay keeps the pigeon here
-		GetWorldTimerManager().SetTimer(PigeonLeaveTimer, this, &ANenMailbox::SendPigeonAway, FMath::Max(PigeonLeaveDelay, 0.01f));
+		// It waits on the mailbox for a while; coming back before then keeps it there
+		GetWorldTimerManager().SetTimer(PigeonWaitTimer, this, &ANenMailbox::SendPigeonAway, FMath::Max(PigeonWaitTime, 0.01f));
 	}
 }
 
 void ANenMailbox::PlayerEntered()
 {
-	GetWorldTimerManager().ClearTimer(PigeonLeaveTimer);
-	if (Pigeon || bWaitForNextVisit || !PigeonClass)
+	GetWorldTimerManager().ClearTimer(PigeonWaitTimer);
+	if (Pigeon || bWaitForNextVisit || !PigeonClass || GetWorldTimerManager().IsTimerActive(ArrivalTimer))
 	{
 		return;
 	}
+	const float Delay = FMath::FRandRange(ArrivalDelay.X, FMath::Max(ArrivalDelay.X, ArrivalDelay.Y));
+	GetWorldTimerManager().SetTimer(ArrivalTimer, this, &ANenMailbox::SpawnPigeon, FMath::Max(Delay, 0.01f));
+}
+
+void ANenMailbox::SpawnPigeon()
+{
+	if (Pigeon || !PigeonClass)
+	{
+		return;
+	}
+	bDelivering = false;   // back from the last delivery
 	FActorSpawnParameters Params;
 	Params.Owner = this;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
@@ -152,6 +199,7 @@ void ANenMailbox::HandleLetterSent()
 	if (bOpen)
 	{
 		bSentWhileOpen = true;
+		bDelivering = true;
 	}
 }
 
@@ -168,18 +216,39 @@ void ANenMailbox::MailboxClosed()
 
 void ANenMailbox::SendPigeonAway()
 {
-	GetWorldTimerManager().ClearTimer(PigeonLeaveTimer);
-	if (!Pigeon)
+	GetWorldTimerManager().ClearTimer(PigeonWaitTimer);
+	GetWorldTimerManager().ClearTimer(ArrivalTimer);
+	if (Pigeon)
 	{
-		return;
+		// It removes itself once it's far away; forget it now so a new one can come next visit
+		Pigeon->Leave();
+		Pigeon = nullptr;
 	}
-	// It removes itself once it's far away; forget it now so a new one can come next visit
-	Pigeon->Leave();
-	Pigeon = nullptr;
 
-	TArray<AActor*> Inside;
-	PigeonRadius->GetOverlappingActors(Inside, APawn::StaticClass());
-	bWaitForNextVisit = Inside.ContainsByPredicate([](const AActor* Actor) { return IsPlayer(Actor); });
+	bWaitForNextVisit = IsPlayerInsideRadius();
+}
+
+FText ANenMailbox::GetDeliveryMessage() const
+{
+	FFormatNamedArguments Args;
+	Args.Add(TEXT("Name"), PigeonName);
+	return FText::Format(DeliveryMessage, Args);
+}
+
+ANenMailbox* ANenMailbox::GetOpenMailbox(const UObject* WorldContextObject)
+{
+	UWorld* World = GEngine ? GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::ReturnNull) : nullptr;
+	if (World)
+	{
+		for (TActorIterator<ANenMailbox> It(World); It; ++It)
+		{
+			if (It->bOpen)
+			{
+				return *It;
+			}
+		}
+	}
+	return nullptr;
 }
 
 FVector ANenMailbox::GetPeakDirection() const

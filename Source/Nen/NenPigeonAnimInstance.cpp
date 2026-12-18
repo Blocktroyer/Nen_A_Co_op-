@@ -8,6 +8,7 @@ void UNenPigeonAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	if (const ANenPigeon* Pigeon = Cast<ANenPigeon>(GetOwningActor()))
 	{
 		bIsFlying = Pigeon->IsFlying();
+		bIsSitting = Pigeon->IsSitting();
 		State = Pigeon->GetState();
 	}
 }

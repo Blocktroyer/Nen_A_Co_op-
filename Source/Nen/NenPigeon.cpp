@@ -46,6 +46,7 @@ ANenPigeon::ANenPigeon()
 
 bool ANenPigeon::IsFlying() const
 {
+	// Flapping all the way until its feet touch the perch; Landing happens standing on it
 	return State == ENenPigeonState::Arriving || (State == ENenPigeonState::Leaving && bAirborne);
 }
 
@@ -83,14 +84,17 @@ void ANenPigeon::Arrive(const FTransform& InPerch, const FVector& InAwayDirectio
 	const FVector PerchLocation = Perch.GetLocation();
 	LandStart = PerchLocation + AwayDirection * LandingDistance + FVector::UpVector * LandingHeight;
 
-	// High over the peak's side, gliding in level at first, then dropping toward the landing point
+	// One smooth curve all the way onto the perch: high over the peak's side, gliding in level at first,
+	// then dropping in from just above and behind it (Landing Distance / Height) to touch down
 	Curve[0] = PerchLocation + AwayDirection * FlightDistance + FVector::UpVector * FlightHeight;
 	Curve[1] = FMath::Lerp(Curve[0], LandStart, 0.5f);
 	Curve[1].Z = Curve[0].Z;
-	Curve[2] = LandStart + AwayDirection * FlightDistance * 0.15f + FVector::UpVector * FlightHeight * 0.1f;
-	Curve[3] = LandStart;
+	Curve[2] = LandStart;
+	Curve[3] = PerchLocation;
 	FlightTime = FMath::Max(BezierLength(Curve) / FlightSpeed, 0.1f);
 	FlightElapsed = 0.f;
+	// It turns to face the perch's way for this long before touching down
+	PhaseTime = FMath::Min(0.6f, FlightTime);
 
 	SetActorLocation(Curve[0]);
 	SetActorRotation((-AwayDirection).Rotation());
@@ -107,6 +111,7 @@ void ANenPigeon::Leave()
 		bLeaveWhenLanded = true;   // land first, so it doesn't turn around in mid-air
 		break;
 	case ENenPigeonState::Idle:
+	case ENenPigeonState::Sitting:
 		StartTakeOff();
 		break;
 	default:
@@ -123,22 +128,9 @@ void ANenPigeon::Tick(float DeltaSeconds)
 	case ENenPigeonState::Arriving:
 		if (AdvanceFlight(DeltaSeconds, /*bEaseOut*/ true))
 		{
-			StartLanding();
+			StartLanding();   // touched down
 		}
 		break;
-
-	case ENenPigeonState::Landing:
-	{
-		PhaseElapsed += DeltaSeconds;
-		const float Alpha = FMath::Clamp(PhaseElapsed / PhaseTime, 0.f, 1.f);
-		SetActorLocation(FMath::Lerp(LandStart, Perch.GetLocation(), FMath::InterpEaseOut(0.f, 1.f, Alpha, 2.f)));
-		SetActorRotation(FMath::RInterpTo(GetActorRotation(), Perch.Rotator(), DeltaSeconds, TurnSpeed));
-		if (Alpha >= 1.f)
-		{
-			StartIdle();
-		}
-		break;
-	}
 
 	case ENenPigeonState::Leaving:
 		if (bAirborne && AdvanceFlight(DeltaSeconds, /*bEaseOut*/ false))
@@ -161,7 +153,15 @@ bool ANenPigeon::AdvanceFlight(float DeltaSeconds, bool bEaseOut)
 	const FVector Previous = GetActorLocation();
 	const FVector Next = EvalBezier(Curve, T);
 	SetActorLocation(Next);
-	FaceTowards(Next - Previous, DeltaSeconds);
+	if (State == ENenPigeonState::Arriving && FlightTime - FlightElapsed <= PhaseTime)
+	{
+		// The last moment before touchdown: settle into the way the perch faces
+		SetActorRotation(FMath::RInterpTo(GetActorRotation(), Perch.Rotator(), DeltaSeconds, TurnSpeed));
+	}
+	else
+	{
+		FaceTowards(Next - Previous, DeltaSeconds);
+	}
 	return Linear >= 1.f;
 }
 
@@ -177,10 +177,13 @@ void ANenPigeon::FaceTowards(const FVector& Direction, float DeltaSeconds)
 
 void ANenPigeon::StartLanding()
 {
+	// Standing on the perch now: the Land Montage plays here, then it settles into the idle loop
+	SetActorLocation(Perch.GetLocation());
+	SetActorRotation(Perch.Rotator());
+	SetActorTickEnabled(false);
 	SetState(ENenPigeonState::Landing);
-	LandStart = GetActorLocation();
-	PhaseTime = PlayMontage(LandMontage, LandDuration);
-	PhaseElapsed = 0.f;
+	const float Length = LandMontage ? PlayMontage(LandMontage, 0.f) : 0.f;
+	GetWorldTimerManager().SetTimer(PhaseTimer, this, &ANenPigeon::StartIdle, FMath::Max(Length, 0.01f));
 }
 
 void ANenPigeon::StartIdle()
@@ -195,6 +198,24 @@ void ANenPigeon::StartIdle()
 		return;
 	}
 	ScheduleIdleBreak();
+	if (SitDelay > 0.f)
+	{
+		GetWorldTimerManager().SetTimer(SitTimer, this, &ANenPigeon::StartSitting, SitDelay);
+	}
+}
+
+void ANenPigeon::StartSitting()
+{
+	if (State != ENenPigeonState::Idle)
+	{
+		return;
+	}
+	GetWorldTimerManager().ClearTimer(IdleBreakTimer);
+	if (UAnimInstance* Anim = Mesh->GetAnimInstance())
+	{
+		Anim->Montage_Stop(0.25f);   // let an idle break blend out into sitting
+	}
+	SetState(ENenPigeonState::Sitting);
 }
 
 void ANenPigeon::ScheduleIdleBreak()
@@ -229,6 +250,7 @@ void ANenPigeon::PlayIdleBreak()
 void ANenPigeon::StartTakeOff()
 {
 	GetWorldTimerManager().ClearTimer(IdleBreakTimer);
+	GetWorldTimerManager().ClearTimer(SitTimer);
 	if (UAnimInstance* Anim = Mesh->GetAnimInstance())
 	{
 		Anim->Montage_Stop(0.15f);   // cut any idle break short
