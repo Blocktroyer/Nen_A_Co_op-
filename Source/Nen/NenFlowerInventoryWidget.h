@@ -20,6 +20,8 @@ enum class ENenFlowerInventoryMode : uint8
 	Browse,
 	/** Choose a picked flower to attach to a letter: click one, then Select */
 	PickAttachment,
+	/** Choose any held flower (picked or received) to plant: click one, then Select */
+	PickToPlant,
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnNenFlowerChosen, const FNenFlowerItem&, Flower);
@@ -63,6 +65,10 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category="Flower Inventory", meta=(AutoCreateRefTerm="ExcludeUids"))
 	void OpenForAttachment(const TArray<FGuid>& ExcludeUids);
+
+	/** Show every held flower (picked and received) to choose one to plant. Bind On Flower Chosen first. */
+	UFUNCTION(BlueprintCallable, Category="Flower Inventory")
+	void OpenForPlanting();
 
 	/** Rebuild the grid (happens by itself when the inventory changes) */
 	UFUNCTION(BlueprintCallable, Category="Flower Inventory")

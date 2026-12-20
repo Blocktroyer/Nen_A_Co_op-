@@ -72,6 +72,15 @@ void UNenFlowerInventoryWidget::OpenForAttachment(const TArray<FGuid>& ExcludeUi
 	FocusFirstFlower();
 }
 
+void UNenFlowerInventoryWidget::OpenForPlanting()
+{
+	Mode = ENenFlowerInventoryMode::PickToPlant;
+	Excluded.Reset();
+	ChosenUid.Invalidate();
+	Refresh();
+	FocusFirstFlower();
+}
+
 void UNenFlowerInventoryWidget::HandleInventoryChanged()
 {
 	Refresh();
@@ -161,7 +170,7 @@ void UNenFlowerInventoryWidget::Refresh()
 
 	if (SelectButton)
 	{
-		SelectButton->SetVisibility(Mode == ENenFlowerInventoryMode::PickAttachment
+		SelectButton->SetVisibility(Mode != ENenFlowerInventoryMode::Browse
 			? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 	}
 	UpdateSelectButton();
@@ -253,7 +262,7 @@ void UNenFlowerInventoryWidget::HandleSlotClicked(UNenFlowerSlotWidget* SlotWidg
 
 void UNenFlowerInventoryWidget::HandleSlotDoubleClicked(UNenFlowerSlotWidget* SlotWidget)
 {
-	if (Mode == ENenFlowerInventoryMode::PickAttachment)
+	if (Mode != ENenFlowerInventoryMode::Browse)
 	{
 		HandleSlotClicked(SlotWidget);
 		ConfirmSelection();
@@ -273,7 +282,7 @@ void UNenFlowerInventoryWidget::HandleCloseClicked()
 void UNenFlowerInventoryWidget::ConfirmSelection()
 {
 	FNenFlowerItem Flower;
-	if (Mode != ENenFlowerInventoryMode::PickAttachment || !GetChosenFlower(Flower))
+	if (Mode == ENenFlowerInventoryMode::Browse || !GetChosenFlower(Flower))
 	{
 		return;
 	}

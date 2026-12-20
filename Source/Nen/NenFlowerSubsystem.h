@@ -19,17 +19,28 @@ public:
 	UPROPERTY() TArray<FNenFlowerItem> Picked;
 	// Pickups that stay gone once picked (golden flowers), as "<map>.<actor name>"
 	UPROPERTY() TArray<FString> CollectedPickups;
+	// Flowers put in planters (Key = the planter)
+	UPROPERTY() TArray<FNenFlowerRecord> Planted;
+	// Received flowers that were planted, so they leave the inventory (their letters stay)
+	UPROPERTY() TArray<FGuid> UsedReceived;
+	// Story progress, e.g. a sobbing stone's state and the flower it asked for
+	UPROPERTY() TMap<FString, FString> StoryValues;
 };
 
 class UImage;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnNenInventoryChanged);
+DECLARE_DYNAMIC_DELEGATE_TwoParams(FOnNenPartnerFlowersFetched, bool, bOk, const FNenPartnerFlowers&, Flowers);
 
 /**
  *  Picked flowers live here and are saved locally (one save per test window, like the login).
  *  Received flowers are read from the letters in the backend's Inbox and Trash, so they appear
  *  as soon as mail is fetched and can never get out of step with the mailbox.
  *  Send flowers with SendLetter: it attaches them to the letter and removes them once it's sent.
+ *
+ *  Every list (held, received, not yet picked in the level, sent, planted) is also saved on the
+ *  server a moment after it changes, so the partner's game can read it (FetchPartnerFlowers).
+ *  Needs Tools/sql/flower_state.sql run once on the Supabase project.
  */
 UCLASS()
 class NEN_API UNenFlowerSubsystem : public UGameInstanceSubsystem
@@ -49,7 +60,11 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category="Nen|Flowers")
 	TArray<FNenFlowerItem> Received;
 
-	/** Fires when Picked or Received changes */
+	/** Flowers put in planters, oldest first (Key = the planter) */
+	UPROPERTY(BlueprintReadOnly, Category="Nen|Flowers")
+	TArray<FNenFlowerRecord> Planted;
+
+	/** Fires when Picked, Received or Planted changes */
 	UPROPERTY(BlueprintAssignable, Category="Nen|Flowers")
 	FOnNenInventoryChanged OnInventoryChanged;
 
@@ -102,6 +117,55 @@ public:
 	void SendLetterBP(const FString& To, const FString& Body, const FString& From,
 	                  const TArray<FGuid>& FlowerUids, FOnNenBackendDone OnDone);
 
+	// ---- planting
+
+	/**
+	 *  Put a held flower (picked or received, by its Uid) in a planter: it leaves the inventory and is
+	 *  remembered as planted there. Returns false if the flower isn't held.
+	 */
+	UFUNCTION(BlueprintCallable, Category="Nen|Flowers")
+	bool PlantFlower(const FGuid& Uid, const FString& PlanterKey, FNenFlowerItem& OutFlower);
+
+	/** The flower planted in this planter, if any */
+	UFUNCTION(BlueprintCallable, Category="Nen|Flowers", meta=(ExpandBoolAsExecs="ReturnValue"))
+	bool FindPlantedFlower(const FString& PlanterKey, FNenFlowerRecord& OutFlower) const;
+
+	/** Forget every planted flower (they go back into the inventory) and all story progress. For testing. */
+	UFUNCTION(BlueprintCallable, Category="Nen|Flowers")
+	void ResetPlantersAndStory();
+
+	// ---- what the server knows
+
+	/** Flower pickups call these as they appear and are picked, so the server knows what's still growing */
+	void RegisterUnpickedFlower(const FString& PickupKey, FName FlowerId, ENenFlowerColor Color);
+	void UnregisterUnpickedFlower(const FString& PickupKey);
+
+	/** Flowers growing in the level now, not picked yet */
+	UFUNCTION(BlueprintPure, Category="Nen|Flowers")
+	TArray<FNenFlowerRecord> GetUnpickedFlowers() const;
+
+	/** Flowers I've sent in letters */
+	UFUNCTION(BlueprintPure, Category="Nen|Flowers")
+	TArray<FNenFlowerRecord> GetSentFlowers() const;
+
+	/** Save every list on the server now (it also happens by itself a moment after anything changes) */
+	UFUNCTION(BlueprintCallable, Category="Nen|Flowers")
+	void UploadFlowerState();
+
+	/** Read the partner's lists from the server. Fails if not paired, or they haven't played since flower_state.sql. */
+	void FetchPartnerFlowers(TFunction<void(bool bOk, const FNenPartnerFlowers& Flowers)> Done);
+
+	UFUNCTION(BlueprintCallable, Category="Nen|Flowers", meta=(DisplayName="Fetch Partner Flowers"))
+	void FetchPartnerFlowersBP(FOnNenPartnerFlowersFetched OnDone);
+
+	// ---- story progress (saved with the inventory)
+
+	UFUNCTION(BlueprintCallable, Category="Nen|Story")
+	void SetStoryValue(const FString& Key, const FString& Value);
+
+	UFUNCTION(BlueprintCallable, Category="Nen|Story", meta=(ExpandBoolAsExecs="ReturnValue"))
+	bool GetStoryValue(const FString& Key, FString& OutValue) const;
+
 	/** Look up a kind of flower (name, description, icon, mesh) in the flower table */
 	UFUNCTION(BlueprintCallable, Category="Nen|Flowers", meta=(ExpandBoolAsExecs="ReturnValue"))
 	static bool FindFlowerDefinition(FName FlowerId, FNenFlowerDefinition& OutDefinition);
@@ -141,8 +205,13 @@ private:
 
 	// Received = every flower attached to a letter my partner sent me (Inbox and Trash)
 	void RebuildReceived();
-	void Save() const;
+	void Save();
+	void ScheduleUpload();
 
 	FString SaveSlot;
 	TArray<FString> CollectedPickups;
+	TArray<FGuid> UsedReceived;
+	TMap<FString, FString> StoryValues;
+	TMap<FString, FNenFlowerRecord> Unpicked;   // by pickup key
+	FTimerHandle UploadTimer;
 };

@@ -328,33 +328,50 @@ void AHikePlayerController::ToggleInventory()
 
 void AHikePlayerController::OpenInventory()
 {
+	OpenInventoryInMode(ENenFlowerInventoryMode::Browse);
+}
+
+bool AHikePlayerController::OpenInventoryToPlant()
+{
+	return OpenInventoryInMode(ENenFlowerInventoryMode::PickToPlant);
+}
+
+bool AHikePlayerController::OpenInventoryInMode(ENenFlowerInventoryMode InMode)
+{
 	if (IsInventoryOpen() || bGameplayInputLocked || !IsLocalPlayerController())
 	{
-		return;
+		return false;
 	}
 	// Another menu (mailbox, letter) already has the mouse: leave it alone
 	if (bShowMouseCursor)
 	{
 		UE_LOG(LogNen, Log, TEXT("Inventory: not opened, another menu is open (mouse cursor shown)"));
-		return;
+		return false;
 	}
 	if (!InventoryWidgetClass)
 	{
 		UE_LOG(LogNen, Warning, TEXT("%s: Inventory Widget Class isn't set in Class Defaults, so the inventory can't open."), *GetName());
-		return;
+		return false;
 	}
 	if (!InventoryWidget)
 	{
 		InventoryWidget = CreateWidget<UNenFlowerInventoryWidget>(this, InventoryWidgetClass);
 		if (!InventoryWidget)
 		{
-			return;
+			return false;
 		}
 		InventoryWidget->OnInventoryClosed.AddUniqueDynamic(this, &AHikePlayerController::HandleInventoryClosed);
 	}
 
 	StopPawn();
-	InventoryWidget->OpenInventory();
+	if (InMode == ENenFlowerInventoryMode::PickToPlant)
+	{
+		InventoryWidget->OpenForPlanting();
+	}
+	else
+	{
+		InventoryWidget->OpenInventory();
+	}
 	InventoryWidget->AddToPlayerScreen(10);
 
 	FInputModeGameAndUI Mode;
@@ -365,6 +382,7 @@ void AHikePlayerController::OpenInventory()
 	SetShowMouseCursor(true);
 	InventoryWidget->FocusFirstFlower();
 	UpdateInteractPrompt();
+	return true;
 }
 
 void AHikePlayerController::CloseInventory()

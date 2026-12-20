@@ -13,8 +13,8 @@ class UStaticMeshComponent;
 
 /**
  *  Place one, choose its Flower Id from the dropdown (rows of the flower table), and the mesh
- *  comes from the table. It rolls a random colour (red, blue or white) when it spawns, and tints
- *  the mesh through the material's PetalColor parameter. Interacting adds that colour of flower
+ *  comes from the table. Set its Color (white by default); the mesh is tinted through the
+ *  material's PetalColor parameter. Interacting adds that colour of flower
  *  to the player's inventory ("Red Lily") and hides it.
  */
 UCLASS()
@@ -52,6 +52,7 @@ public:
 protected:
 
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	/**
 	 *  The player pressed interact on this flower. The base version picks it straight away (Complete Pick).
@@ -80,13 +81,9 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Flower", meta=(GetOptions="GetFlowerIdOptions"))
 	FName FlowerId;
 
-	/** Roll red, blue or white when the flower spawns (never gold). Turn off to always use Color. */
+	/** This flower's colour: "White Lily" in the inventory */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Flower")
-	bool bRandomColor = true;
-
-	/** The colour shown in the editor, and the one used in game when Random Color is off */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Flower")
-	ENenFlowerColor Color = ENenFlowerColor::Red;
+	ENenFlowerColor Color = ENenFlowerColor::White;
 
 	/** Vector parameter on the mesh's material(s) that receives the petal tint */
 	UPROPERTY(EditAnywhere, Category="Flower")

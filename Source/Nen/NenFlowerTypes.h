@@ -134,3 +134,75 @@ struct FNenFlowerItem
 	bool IsBlank() const { return FlowerId.IsNone(); }
 };
 
+/** One flower in a list kept on the server (unpicked, sent, planted...): just what kind it is */
+USTRUCT(BlueprintType)
+struct FNenFlowerRecord
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flower")
+	FName FlowerId;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flower")
+	ENenFlowerColor Color = ENenFlowerColor::Red;
+
+	/** Unpicked: the pickup ("<map>.<actor>"). Planted: the planter. Empty otherwise. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flower")
+	FString Key;
+};
+
+/** The other player's flowers, as their game last saved them on the server */
+USTRUCT(BlueprintType)
+struct FNenPartnerFlowers
+{
+	GENERATED_BODY()
+
+	/** Picked and still held */
+	UPROPERTY(BlueprintReadOnly, Category="Flower")
+	TArray<FNenFlowerRecord> Inventory;
+
+	/** Arrived in letters and still held */
+	UPROPERTY(BlueprintReadOnly, Category="Flower")
+	TArray<FNenFlowerRecord> Received;
+
+	/** Growing in their level, not picked yet */
+	UPROPERTY(BlueprintReadOnly, Category="Flower")
+	TArray<FNenFlowerRecord> Unpicked;
+
+	/** Sent away in letters */
+	UPROPERTY(BlueprintReadOnly, Category="Flower")
+	TArray<FNenFlowerRecord> Sent;
+
+	/** Put in planters */
+	UPROPERTY(BlueprintReadOnly, Category="Flower")
+	TArray<FNenFlowerRecord> Planted;
+};
+
+/** What a planter accepts: a kind of flower, a colour, both, or anything */
+USTRUCT(BlueprintType)
+struct FNenFlowerRequirement
+{
+	GENERATED_BODY()
+
+	/** Only accept this kind of flower */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Requirement", meta=(InlineEditConditionToggle))
+	bool bRequireFlower = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Requirement", meta=(EditCondition="bRequireFlower", GetOptions="Nen.NenFlowerSubsystem.GetAllFlowerIds"))
+	FName FlowerId;
+
+	/** Only accept this colour */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Requirement", meta=(InlineEditConditionToggle))
+	bool bRequireColor = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Requirement", meta=(EditCondition="bRequireColor"))
+	ENenFlowerColor Color = ENenFlowerColor::Red;
+
+	bool IsAnyFlower() const { return !bRequireFlower && !bRequireColor; }
+
+	bool Matches(FName InFlowerId, ENenFlowerColor InColor) const
+	{
+		return (!bRequireFlower || InFlowerId == FlowerId) && (!bRequireColor || InColor == Color);
+	}
+};
+

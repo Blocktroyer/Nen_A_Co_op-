@@ -10,6 +10,7 @@ class UInputAction;
 class UNenInteractableComponent;
 class UNenInteractPromptWidget;
 class UNenFlowerInventoryWidget;
+enum class ENenFlowerInventoryMode : uint8;
 struct FInputActionValue;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnNenContinuePressed);
@@ -86,6 +87,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Inventory")
 	void OpenInventory();
 
+	/**
+	 *  Open the inventory to choose a held flower to plant (picked or received). Bind the widget's
+	 *  On Flower Chosen / On Inventory Closed (Get Inventory Widget) to hear the choice. False if it can't open.
+	 */
+	UFUNCTION(BlueprintCallable, Category="Inventory")
+	bool OpenInventoryToPlant();
+
 	UFUNCTION(BlueprintCallable, Category="Inventory")
 	void CloseInventory();
 
@@ -159,6 +167,7 @@ protected:
 	void HandleRunReleased();
 
 private:
+	bool OpenInventoryInMode(ENenFlowerInventoryMode InMode);
 
 	class AHikeCharacter* GetHikeCharacter() const;
 

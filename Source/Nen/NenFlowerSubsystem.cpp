@@ -13,6 +13,12 @@
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
+#include "Dom/JsonObject.h"
+#include "Misc/SecureHash.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
+#include "TimerManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogNenFlowers, Log, All);
 
@@ -31,6 +37,9 @@ void UNenFlowerSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	{
 		Picked = Loaded->Picked;
 		CollectedPickups = Loaded->CollectedPickups;
+		Planted = Loaded->Planted;
+		UsedReceived = Loaded->UsedReceived;
+		StoryValues = Loaded->StoryValues;
 	}
 
 	if (Backend)
@@ -42,6 +51,10 @@ void UNenFlowerSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
 void UNenFlowerSubsystem::Deinitialize()
 {
+	if (UGameInstance* GameInstance = GetGameInstance())
+	{
+		GameInstance->GetTimerManager().ClearTimer(UploadTimer);
+	}
 	if (UNenBackendSubsystem* Backend = GetGameInstance()->GetSubsystem<UNenBackendSubsystem>())
 	{
 		Backend->OnInboxChanged.RemoveDynamic(this, &UNenFlowerSubsystem::HandleInboxChanged);
@@ -269,6 +282,7 @@ FLinearColor UNenFlowerSubsystem::GetFlowerTint(FName FlowerId, ENenFlowerColor 
 void UNenFlowerSubsystem::HandleInboxChanged()
 {
 	RebuildReceived();
+	ScheduleUpload();   // the sent list comes from the mail too
 }
 
 void UNenFlowerSubsystem::RebuildReceived()
@@ -285,9 +299,22 @@ void UNenFlowerSubsystem::RebuildReceived()
 				{
 					continue;
 				}
-				for (const FNenAttachment& Attachment : Letter.Attachments)
+				for (int32 Index = 0; Index < Letter.Attachments.Num(); ++Index)
 				{
+					const FNenAttachment& Attachment = Letter.Attachments[Index];
+					// The same id every time for this flower of this letter, so it can be chosen and planted
+					FMD5 Md5;
+					const FTCHARToUTF8 Source(*FString::Printf(TEXT("%s#%d"), *Letter.Id, Index));
+					Md5.Update(reinterpret_cast<const uint8*>(Source.Get()), Source.Length());
+					uint32 Digest[4];
+					Md5.Final(reinterpret_cast<uint8*>(Digest));
+					const FGuid Uid(Digest[0], Digest[1], Digest[2], Digest[3]);
+					if (UsedReceived.Contains(Uid))
+					{
+						continue;   // planted
+					}
 					FNenFlowerItem& Item = NewReceived.AddDefaulted_GetRef();
+					Item.Uid = Uid;
 					Item.FlowerId = Attachment.FlowerId;
 					Item.Color = Attachment.Color;
 					Item.bReceived = true;
@@ -315,12 +342,321 @@ void UNenFlowerSubsystem::RebuildReceived()
 	}
 }
 
-void UNenFlowerSubsystem::Save() const
+void UNenFlowerSubsystem::Save()
 {
 	UNenInventorySave* SaveObj = Cast<UNenInventorySave>(UGameplayStatics::CreateSaveGameObject(UNenInventorySave::StaticClass()));
 	SaveObj->Picked = Picked;
 	SaveObj->CollectedPickups = CollectedPickups;
+	SaveObj->Planted = Planted;
+	SaveObj->UsedReceived = UsedReceived;
+	SaveObj->StoryValues = StoryValues;
 	UGameplayStatics::SaveGameToSlot(SaveObj, SaveSlot, 0);
+	ScheduleUpload();
+}
+
+// ---------------------------------------------------------------- planting
+
+bool UNenFlowerSubsystem::PlantFlower(const FGuid& Uid, const FString& PlanterKey, FNenFlowerItem& OutFlower)
+{
+	if (!Uid.IsValid())
+	{
+		return false;
+	}
+	const int32 PickedIndex = Picked.IndexOfByPredicate([&Uid](const FNenFlowerItem& It) { return It.Uid == Uid; });
+	const int32 ReceivedIndex = Received.IndexOfByPredicate([&Uid](const FNenFlowerItem& It) { return It.Uid == Uid; });
+	if (PickedIndex != INDEX_NONE)
+	{
+		OutFlower = Picked[PickedIndex];
+		Picked.RemoveAt(PickedIndex);
+	}
+	else if (ReceivedIndex != INDEX_NONE)
+	{
+		OutFlower = Received[ReceivedIndex];
+		Received.RemoveAt(ReceivedIndex);
+		UsedReceived.AddUnique(Uid);
+	}
+	else
+	{
+		UE_LOG(LogNenFlowers, Warning, TEXT("PlantFlower: flower %s isn't in the inventory"), *Uid.ToString());
+		return false;
+	}
+
+	FNenFlowerRecord& Record = Planted.AddDefaulted_GetRef();
+	Record.FlowerId = OutFlower.FlowerId;
+	Record.Color = OutFlower.Color;
+	Record.Key = PlanterKey;
+	Save();
+	OnInventoryChanged.Broadcast();
+	return true;
+}
+
+bool UNenFlowerSubsystem::FindPlantedFlower(const FString& PlanterKey, FNenFlowerRecord& OutFlower) const
+{
+	const FNenFlowerRecord* Found = Planted.FindByPredicate([&PlanterKey](const FNenFlowerRecord& R) { return R.Key == PlanterKey; });
+	if (Found)
+	{
+		OutFlower = *Found;
+	}
+	return Found != nullptr;
+}
+
+void UNenFlowerSubsystem::ResetPlantersAndStory()
+{
+	// Planted received flowers come back from their letters; planted picked ones go back as picked
+	TArray<FNenFlowerRecord> PickedBack = Planted;
+	for (int32 Used = 0; Used < UsedReceived.Num() && PickedBack.Num() > 0; ++Used)
+	{
+		PickedBack.RemoveAt(PickedBack.Num() - 1);   // can't tell which were received: drop as many as were
+	}
+	for (const FNenFlowerRecord& Record : PickedBack)
+	{
+		FNenFlowerItem Item;
+		Item.Uid = FGuid::NewGuid();
+		Item.FlowerId = Record.FlowerId;
+		Item.Color = Record.Color;
+		Item.ObtainedAt = FDateTime::UtcNow();
+		Picked.Add(Item);
+	}
+	Planted.Reset();
+	UsedReceived.Reset();
+	StoryValues.Reset();
+	RebuildReceived();
+	Save();
+	OnInventoryChanged.Broadcast();
+}
+
+// ---------------------------------------------------------------- story
+
+void UNenFlowerSubsystem::SetStoryValue(const FString& Key, const FString& Value)
+{
+	const FString* Existing = StoryValues.Find(Key);
+	if (Key.IsEmpty() || (Existing && *Existing == Value))
+	{
+		return;
+	}
+	StoryValues.Add(Key, Value);
+	Save();
+}
+
+bool UNenFlowerSubsystem::GetStoryValue(const FString& Key, FString& OutValue) const
+{
+	if (const FString* Found = StoryValues.Find(Key))
+	{
+		OutValue = *Found;
+		return true;
+	}
+	return false;
+}
+
+// ---------------------------------------------------------------- server lists
+
+void UNenFlowerSubsystem::RegisterUnpickedFlower(const FString& PickupKey, FName FlowerId, ENenFlowerColor Color)
+{
+	if (PickupKey.IsEmpty() || FlowerId.IsNone())
+	{
+		return;
+	}
+	const FNenFlowerRecord* Existing = Unpicked.Find(PickupKey);
+	if (Existing && Existing->FlowerId == FlowerId && Existing->Color == Color)
+	{
+		return;
+	}
+	FNenFlowerRecord Record;
+	Record.FlowerId = FlowerId;
+	Record.Color = Color;
+	Record.Key = PickupKey;
+	Unpicked.Add(PickupKey, Record);
+	ScheduleUpload();
+}
+
+void UNenFlowerSubsystem::UnregisterUnpickedFlower(const FString& PickupKey)
+{
+	if (Unpicked.Remove(PickupKey) > 0)
+	{
+		ScheduleUpload();
+	}
+}
+
+TArray<FNenFlowerRecord> UNenFlowerSubsystem::GetUnpickedFlowers() const
+{
+	TArray<FNenFlowerRecord> Out;
+	Unpicked.GenerateValueArray(Out);
+	return Out;
+}
+
+TArray<FNenFlowerRecord> UNenFlowerSubsystem::GetSentFlowers() const
+{
+	TArray<FNenFlowerRecord> Out;
+	if (const UNenBackendSubsystem* Backend = GetGameInstance()->GetSubsystem<UNenBackendSubsystem>())
+	{
+		for (const TArray<FNenLetter>* List : { &Backend->Inbox, &Backend->Trash })
+		{
+			for (const FNenLetter& Letter : *List)
+			{
+				if (!Letter.bSentByMe)
+				{
+					continue;
+				}
+				for (const FNenAttachment& Attachment : Letter.Attachments)
+				{
+					FNenFlowerRecord& Record = Out.AddDefaulted_GetRef();
+					Record.FlowerId = Attachment.FlowerId;
+					Record.Color = Attachment.Color;
+				}
+			}
+		}
+	}
+	return Out;
+}
+
+namespace NenFlowerJson
+{
+	static TArray<TSharedPtr<FJsonValue>> ToJson(const TArray<FNenFlowerRecord>& Records)
+	{
+		TArray<TSharedPtr<FJsonValue>> Out;
+		for (const FNenFlowerRecord& Record : Records)
+		{
+			if (Record.FlowerId.IsNone())
+			{
+				continue;
+			}
+			TSharedRef<FJsonObject> Obj = MakeShared<FJsonObject>();
+			Obj->SetStringField(TEXT("id"), Record.FlowerId.ToString());
+			Obj->SetStringField(TEXT("color"), NenFlowerColor::ToString(Record.Color));
+			if (!Record.Key.IsEmpty())
+			{
+				Obj->SetStringField(TEXT("key"), Record.Key);
+			}
+			Out.Add(MakeShared<FJsonValueObject>(Obj));
+		}
+		return Out;
+	}
+
+	static TArray<FNenFlowerRecord> ToRecords(const TArray<FNenFlowerItem>& Items)
+	{
+		TArray<FNenFlowerRecord> Out;
+		for (const FNenFlowerItem& Item : Items)
+		{
+			FNenFlowerRecord& Record = Out.AddDefaulted_GetRef();
+			Record.FlowerId = Item.FlowerId;
+			Record.Color = Item.Color;
+		}
+		return Out;
+	}
+
+	static TArray<FNenFlowerRecord> FromJson(const TSharedPtr<FJsonObject>& Data, const TCHAR* Field)
+	{
+		TArray<FNenFlowerRecord> Out;
+		const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
+		if (!Data.IsValid() || !Data->TryGetArrayField(Field, Values))
+		{
+			return Out;
+		}
+		for (const TSharedPtr<FJsonValue>& Value : *Values)
+		{
+			const TSharedPtr<FJsonObject> Obj = Value.IsValid() ? Value->AsObject() : nullptr;
+			FString Id, Color;
+			if (!Obj.IsValid() || !Obj->TryGetStringField(TEXT("id"), Id) || Id.IsEmpty())
+			{
+				continue;
+			}
+			Obj->TryGetStringField(TEXT("color"), Color);
+			FNenFlowerRecord& Record = Out.AddDefaulted_GetRef();
+			Record.FlowerId = FName(*Id);
+			Record.Color = NenFlowerColor::FromString(Color);
+			Obj->TryGetStringField(TEXT("key"), Record.Key);
+		}
+		return Out;
+	}
+}
+
+void UNenFlowerSubsystem::ScheduleUpload()
+{
+	UGameInstance* GameInstance = GetGameInstance();
+	if (!GameInstance || GameInstance->GetTimerManager().IsTimerActive(UploadTimer))
+	{
+		return;
+	}
+	// Changes come in bursts (a level loading registers every flower): send them together
+	GameInstance->GetTimerManager().SetTimer(UploadTimer, this, &UNenFlowerSubsystem::UploadFlowerState, 2.f, false);
+}
+
+void UNenFlowerSubsystem::UploadFlowerState()
+{
+	UNenBackendSubsystem* Backend = GetGameInstance()->GetSubsystem<UNenBackendSubsystem>();
+	if (!Backend)
+	{
+		return;
+	}
+	TSharedRef<FJsonObject> Data = MakeShared<FJsonObject>();
+	Data->SetNumberField(TEXT("v"), 1);
+	Data->SetArrayField(TEXT("inventory"), NenFlowerJson::ToJson(NenFlowerJson::ToRecords(Picked)));
+	Data->SetArrayField(TEXT("received"), NenFlowerJson::ToJson(NenFlowerJson::ToRecords(Received)));
+	Data->SetArrayField(TEXT("unpicked"), NenFlowerJson::ToJson(GetUnpickedFlowers()));
+	Data->SetArrayField(TEXT("sent"), NenFlowerJson::ToJson(GetSentFlowers()));
+	Data->SetArrayField(TEXT("planted"), NenFlowerJson::ToJson(Planted));
+
+	TSharedRef<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetObjectField(TEXT("p_data"), Data);
+	FString BodyString;
+	FJsonSerializer::Serialize(Body, TJsonWriterFactory<>::Create(&BodyString));
+
+	TWeakObjectPtr<UNenBackendSubsystem> WeakBackend(Backend);
+	Backend->EnsureLoggedIn([WeakBackend, BodyString](bool bLoggedIn)
+	{
+		if (!bLoggedIn || !WeakBackend.IsValid())
+		{
+			return;
+		}
+		WeakBackend->CallRpc(TEXT("save_flower_state"), BodyString, [](bool bOk, const FString& Json)
+		{
+			if (!bOk)
+			{
+				UE_LOG(LogNenFlowers, Warning, TEXT("Couldn't save flowers on the server (has Tools/sql/flower_state.sql been run?): %s"), *Json);
+			}
+		});
+	});
+}
+
+void UNenFlowerSubsystem::FetchPartnerFlowers(TFunction<void(bool bOk, const FNenPartnerFlowers& Flowers)> Done)
+{
+	UNenBackendSubsystem* Backend = GetGameInstance()->GetSubsystem<UNenBackendSubsystem>();
+	if (!Backend)
+	{
+		Done(false, FNenPartnerFlowers());
+		return;
+	}
+	TWeakObjectPtr<UNenBackendSubsystem> WeakBackend(Backend);
+	Backend->EnsureLoggedIn([WeakBackend, Done](bool bLoggedIn)
+	{
+		if (!bLoggedIn || !WeakBackend.IsValid())
+		{
+			Done(false, FNenPartnerFlowers());
+			return;
+		}
+		WeakBackend->CallRpc(TEXT("get_partner_flower_state"), TEXT("{}"), [Done](bool bOk, const FString& Json)
+		{
+			TSharedPtr<FJsonObject> Data;
+			if (!bOk || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Data) || !Data.IsValid())
+			{
+				// null: not paired, or the partner hasn't saved any flowers yet
+				Done(false, FNenPartnerFlowers());
+				return;
+			}
+			FNenPartnerFlowers Flowers;
+			Flowers.Inventory = NenFlowerJson::FromJson(Data, TEXT("inventory"));
+			Flowers.Received = NenFlowerJson::FromJson(Data, TEXT("received"));
+			Flowers.Unpicked = NenFlowerJson::FromJson(Data, TEXT("unpicked"));
+			Flowers.Sent = NenFlowerJson::FromJson(Data, TEXT("sent"));
+			Flowers.Planted = NenFlowerJson::FromJson(Data, TEXT("planted"));
+			Done(true, Flowers);
+		});
+	});
+}
+
+void UNenFlowerSubsystem::FetchPartnerFlowersBP(FOnNenPartnerFlowersFetched OnDone)
+{
+	FetchPartnerFlowers([OnDone](bool bOk, const FNenPartnerFlowers& Flowers) { OnDone.ExecuteIfBound(bOk, Flowers); });
 }
 
 // ---------------------------------------------------------------- test console commands
@@ -407,6 +743,53 @@ namespace NenFlowerConsole
 				Print(FString::Printf(TEXT("Cleared %d picked flower(s); golden flowers respawn on the next level load. %d received flower(s) remain (they come from mail)."),
 					Removed, Flowers->Received.Num()));
 			}
+		}));
+
+	static FAutoConsoleCommandWithWorldAndArgs ResetStoryCmd(
+		TEXT("nen.ResetStory"),
+		TEXT("Take every planted flower back into the inventory and forget story progress (sobbing stones...). Restart the level to see it."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* World)
+		{
+			if (UNenFlowerSubsystem* Flowers = GetFlowers(World))
+			{
+				Flowers->ResetPlantersAndStory();
+				Print(TEXT("Planters and story reset. Restart the level to see it."));
+			}
+		}));
+
+	static FAutoConsoleCommandWithWorldAndArgs PartnerFlowersCmd(
+		TEXT("nen.PartnerFlowers"),
+		TEXT("Print the partner's flower lists as saved on the server."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* World)
+		{
+			UNenFlowerSubsystem* Flowers = GetFlowers(World);
+			if (!Flowers)
+			{
+				return;
+			}
+			Flowers->UploadFlowerState();
+			Flowers->FetchPartnerFlowers([](bool bOk, const FNenPartnerFlowers& Partner)
+			{
+				if (!bOk)
+				{
+					Print(TEXT("No partner flowers: not paired, the partner hasn't played since flower_state.sql, or it hasn't been run."), true);
+					return;
+				}
+				auto Line = [](const TCHAR* Label, const TArray<FNenFlowerRecord>& List)
+				{
+					TArray<FString> Names;
+					for (const FNenFlowerRecord& R : List)
+					{
+						Names.Add(UNenFlowerSubsystem::GetFlowerDisplayName(R.FlowerId, R.Color).ToString());
+					}
+					Print(FString::Printf(TEXT("%s (%d): %s"), Label, List.Num(), *FString::Join(Names, TEXT(", "))));
+				};
+				Line(TEXT("Not picked"), Partner.Unpicked);
+				Line(TEXT("Inventory"), Partner.Inventory);
+				Line(TEXT("Received"), Partner.Received);
+				Line(TEXT("Sent"), Partner.Sent);
+				Line(TEXT("Planted"), Partner.Planted);
+			});
 		}));
 
 	static FAutoConsoleCommandWithWorldAndArgs ResetLevelCmd(

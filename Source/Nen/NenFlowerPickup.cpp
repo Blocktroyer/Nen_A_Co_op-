@@ -52,10 +52,6 @@ void ANenFlowerPickup::BeginPlay()
 	Super::BeginPlay();
 	StartTransform = GetActorTransform();
 	Interactable->OnInteracted.AddDynamic(this, &ANenFlowerPickup::HandleInteracted);
-	if (bRandomColor)
-	{
-		Color = NenFlowerColor::Random();
-	}
 	ApplyColor();
 
 	// Already picked in an earlier session: stay gone
@@ -93,6 +89,33 @@ void ANenFlowerPickup::ApplyColor()
 	}
 	Interactable->Prompt = FText::Format(NSLOCTEXT("Nen", "PickFlower", "Pick {0}"),
 		UNenFlowerSubsystem::GetFlowerDisplayName(FlowerId, Color));
+
+	// Tell the server this flower is growing here, not picked yet (the partner's game can ask for it)
+	if (!bPicked && (HasActorBegunPlay() || IsActorBeginningPlay()))
+	{
+		if (UGameInstance* GameInstance = GetGameInstance())
+		{
+			if (UNenFlowerSubsystem* Flowers = GameInstance->GetSubsystem<UNenFlowerSubsystem>())
+			{
+				Flowers->RegisterUnpickedFlower(GetPickupKey(), FlowerId, Color);
+			}
+		}
+	}
+}
+
+void ANenFlowerPickup::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (EndPlayReason == EEndPlayReason::Destroyed || EndPlayReason == EEndPlayReason::RemovedFromWorld)
+	{
+		if (UGameInstance* GameInstance = GetGameInstance())
+		{
+			if (UNenFlowerSubsystem* Flowers = GameInstance->GetSubsystem<UNenFlowerSubsystem>())
+			{
+				Flowers->UnregisterUnpickedFlower(GetPickupKey());
+			}
+		}
+	}
+	Super::EndPlay(EndPlayReason);
 }
 
 void ANenFlowerPickup::HandleInteracted(AActor* Interactor)
@@ -113,6 +136,13 @@ void ANenFlowerPickup::HideFlower()
 	}
 	bPicked = true;
 	Interactable->bEnabled = false;
+	if (UGameInstance* GameInstance = GetGameInstance())
+	{
+		if (UNenFlowerSubsystem* Flowers = GameInstance->GetSubsystem<UNenFlowerSubsystem>())
+		{
+			Flowers->UnregisterUnpickedFlower(GetPickupKey());
+		}
+	}
 	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
 	// Everything except the plant (and the wiggle, which keeps the plant swaying): the flower mesh and
@@ -164,10 +194,6 @@ void ANenFlowerPickup::ResetPickup()
 	DeactivatedByPick.Reset();
 
 	Interactable->bEnabled = true;
-	if (bRandomColor)
-	{
-		Color = NenFlowerColor::Random();
-	}
 	ApplyColor();
 }
 

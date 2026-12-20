@@ -11,7 +11,6 @@
 
 ANenGoldenFlowerPickup::ANenGoldenFlowerPickup()
 {
-	bRandomColor = false;
 	Color = ENenFlowerColor::Gold;   // Golden Tulip, Golden Lotus...
 	bTintMaterial = false;           // the gold material comes from the Blueprint
 	bRemoveOnceCollected = true;     // picked once, gone for good
@@ -20,7 +19,6 @@ ANenGoldenFlowerPickup::ANenGoldenFlowerPickup()
 void ANenGoldenFlowerPickup::OnConstruction(const FTransform& Transform)
 {
 	// Always gold, whatever is set in the Details panel (also for the editor preview)
-	bRandomColor = false;
 	Color = ENenFlowerColor::Gold;
 	Super::OnConstruction(Transform);
 }
