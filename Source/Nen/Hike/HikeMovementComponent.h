@@ -10,7 +10,7 @@
  *  Movement feel modelled on A Short Hike:
  *   - snappy, camera-relative ground movement with an optional run
  *   - variable-height jump (release early = short hop), coyote time, jump buffering
- *   - golden feathers: each one is a mid-air flap, all refilled on landing
+ *   - golden flowers: each one in the inventory is a mid-air flap, all refilled on landing
  *   - hold jump while falling to glide
  *
  *  All input intent travels to the server through saved-move compressed flags,
@@ -76,11 +76,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hike|Jump", meta=(ClampMin=0, Units="cm/s"))
 	float NormalAirBrakingDeceleration = 600.f;
 
-	// ---------------------------------------------------------------- Feathers
+	// ---------------------------------------------------------------- Golden flowers
 
-	/** Golden feathers owned = number of flaps per airtime */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Hike|Feathers", meta=(ClampMin=0))
-	int32 GoldenFeathers = 2;
+	/**
+	 *  Golden flowers owned = number of flaps per airtime. The Hike player controller keeps this
+	 *  equal to the golden flowers in the flower inventory; the value here is only used until then.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Hike|Golden Flowers", meta=(ClampMin=0))
+	int32 GoldenFlowers = 0;
 
 	// ---------------------------------------------------------------- Glide
 
@@ -143,9 +146,9 @@ public:
 	UFUNCTION(BlueprintPure, Category="Hike")
 	float GetCoyoteTimeRemaining() const { return CoyoteTimeRemaining; }
 
-	/** Change how many golden feathers the player owns (pickups, debug) */
+	/** Change how many golden flowers the player owns (= flaps). The controller calls this from the inventory. */
 	UFUNCTION(BlueprintCallable, Category="Hike")
-	void SetGoldenFeathers(int32 NewCount);
+	void SetGoldenFlowers(int32 NewCount);
 
 	// ---------------------------------------------------------------- UCharacterMovementComponent
 

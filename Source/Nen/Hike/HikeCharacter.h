@@ -53,7 +53,7 @@ public:
 
 	// ---- cosmetic hooks for sound / VFX / animation (fired once, not during network replays)
 
-	/** Jumped off the ground (bWasFlap = false) or flapped with a golden feather (true) */
+	/** Jumped off the ground (bWasFlap = false) or flapped with a golden flower (true) */
 	UFUNCTION(BlueprintImplementableEvent, Category="Hike|Events")
 	void OnHikeJump(bool bWasFlap);
 
@@ -66,7 +66,31 @@ public:
 
 protected:
 
-	/** Prints speed / feathers / glide state on screen for tuning */
+	/** Prints speed / golden flowers / glide state on screen for tuning */
 	UPROPERTY(EditAnywhere, Category="Hike|Debug")
 	bool bShowMovementDebug = true;
+
+	/** Adds a second debug line with the camera the player is viewing through (and the one it is blending to) */
+	UPROPERTY(EditAnywhere, Category="Hike|Debug")
+	bool bShowCameraDebug = true;
+
+	/** Draws the path of every jump in the world: green rising, orange falling, cyan gliding, with the apex height */
+	UPROPERTY(EditAnywhere, Category="Hike|Debug")
+	bool bShowJumpArc = true;
+
+	/** How long each jump's trail stays on screen */
+	UPROPERTY(EditAnywhere, Category="Hike|Debug", meta=(ClampMin=0, Units="s", EditCondition="bShowJumpArc"))
+	float JumpArcLifetime = 4.f;
+
+private:
+
+	void DrawMovementDebug();
+	void DrawCameraDebug();
+	void UpdateJumpArc();
+
+	// jump arc tracking (debug only)
+	bool bArcActive = false;
+	FVector ArcStart = FVector::ZeroVector;
+	FVector ArcLastPoint = FVector::ZeroVector;
+	FVector ArcApex = FVector::ZeroVector;
 };

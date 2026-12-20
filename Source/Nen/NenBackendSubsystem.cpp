@@ -116,7 +116,7 @@ void UNenBackendSubsystem::FetchCouple(
 {
     // Row-level security only returns the couple this player belongs to
     Rest(TEXT("GET"), TEXT("couples?select=invite_code,player_b"), FString(),
-        [Done](bool bOk, const FString& Json)
+        [this, Done](bool bOk, const FString& Json)
         {
             TArray<TSharedPtr<FJsonValue>> Rows;
             if (!bOk || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Rows))
@@ -133,6 +133,7 @@ void UNenBackendSubsystem::FetchCouple(
             FString InviteCode, PartnerId;
             Row->TryGetStringField(TEXT("invite_code"), InviteCode);                 // null once used
             const bool bPartnerJoined = Row->TryGetStringField(TEXT("player_b"), PartnerId);
+            PlayerNumber = bPartnerJoined && PartnerId == UserId ? 2 : 1;
             Done(true, true, InviteCode, bPartnerJoined);
         });
 }
@@ -142,6 +143,7 @@ void UNenBackendSubsystem::ResetLogin()
     AccessToken.Reset();
     RefreshToken.Reset();
     UserId.Reset();
+    PlayerNumber = 0;
     World = FNenWorldState();
     UGameplayStatics::DeleteGameInSlot(AuthSlot, 0);
     if (Inbox.Num() + Trash.Num() > 0)
@@ -197,6 +199,54 @@ static void UnpackLetterText(const FString& Message, FNenLetter& Out)
     Out.Body = Message;
 }
 
+FString UNenBackendSubsystem::CapitalizeName(const FString& Name)
+{
+    FString Out = Name;
+    bool bWordStart = true;
+    for (TCHAR& Char : Out)
+    {
+        if (bWordStart)
+        {
+            Char = FChar::ToUpper(Char);
+        }
+        // The rest of the word is left as typed, so "McKay" stays "McKay"
+        bWordStart = FChar::IsWhitespace(Char) || Char == TEXT('-');
+    }
+    return Out;
+}
+
+FString UNenBackendSubsystem::FormatName(const FString& Name)
+{
+    FString Out = Name.TrimStartAndEnd();
+    for (const TCHAR* Greeting : { TEXT("Dear"), TEXT("Love") })
+    {
+        // Only as a separate word: "Lovell" is a name
+        const int32 Length = FCString::Strlen(Greeting);
+        if (Out.StartsWith(Greeting, ESearchCase::IgnoreCase) && Out.Len() > Length
+            && (Out[Length] == TEXT(',') || FChar::IsWhitespace(Out[Length])))
+        {
+            Out.RightChopInline(Length);
+            break;
+        }
+    }
+    auto IsFiller = [](TCHAR Char) { return Char == TEXT(',') || FChar::IsWhitespace(Char); };
+    while (!Out.IsEmpty() && IsFiller(Out[0]))
+    {
+        Out.RightChopInline(1);
+    }
+    while (!Out.IsEmpty() && IsFiller(Out[Out.Len() - 1]))
+    {
+        Out.LeftChopInline(1);
+    }
+    return CapitalizeName(Out);
+}
+
+// An empty flower slot, not a flower: letters don't need one
+static bool IsRealFlower(FName FlowerId)
+{
+    return !FlowerId.IsNone();
+}
+
 static bool ParseLetter(const TSharedPtr<FJsonObject>& Row, FNenLetter& Out)
 {
     if (!Row.IsValid() || !Row->TryGetStringField(TEXT("id"), Out.Id))
@@ -206,6 +256,8 @@ static bool ParseLetter(const TSharedPtr<FJsonObject>& Row, FNenLetter& Out)
     FString Message;
     Row->TryGetStringField(TEXT("message"), Message);
     UnpackLetterText(Message, Out);
+    Out.To = UNenBackendSubsystem::FormatName(Out.To);
+    Out.From = UNenBackendSubsystem::FormatName(Out.From);
     FString CollectedAt;
     Out.bRead = Row->TryGetStringField(TEXT("collected_at"), CollectedAt);   // null = unread
     const TArray<TSharedPtr<FJsonValue>>* Items = nullptr;
@@ -213,11 +265,30 @@ static bool ParseLetter(const TSharedPtr<FJsonObject>& Row, FNenLetter& Out)
     {
         for (const TSharedPtr<FJsonValue>& Item : *Items)
         {
-            FString ItemName;
-            if (Item.IsValid() && Item->TryGetString(ItemName))
+            if (!Item.IsValid())
             {
-                Out.Items.Add(ItemName);
+                continue;
             }
+            FNenAttachment Attachment;
+            FString FlowerId;
+            const TSharedPtr<FJsonObject>* ItemObj = nullptr;
+            if (Item->TryGetObject(ItemObj) && (*ItemObj)->TryGetStringField(TEXT("flower"), FlowerId))
+            {
+                (*ItemObj)->TryGetStringField(TEXT("note"), Attachment.Note);
+                FString Color;
+                (*ItemObj)->TryGetStringField(TEXT("color"), Color);
+                Attachment.Color = NenFlowerColor::FromString(Color);
+            }
+            else if (!Item->TryGetString(FlowerId))   // older letters stored plain strings
+            {
+                continue;
+            }
+            Attachment.FlowerId = FName(*FlowerId);
+            if (!IsRealFlower(Attachment.FlowerId))
+            {
+                continue;
+            }
+            Out.Attachments.Add(MoveTemp(Attachment));
         }
     }
     FString SentAt;
@@ -238,41 +309,53 @@ void UNenBackendSubsystem::FetchMail(TFunction<void(bool)> Done)
             Done(false);
             return;
         }
-        // Row-level security returns only letters I sent or that arrived for me
-        Rest(TEXT("GET"),
-             TEXT("mailbox?select=id,sender,message,items,sent_at,collected_at,trashed_at,sender_trashed_at")
-                 TEXT("&order=sent_at.desc&limit=300"),
-             FString(),
-            [this, Done](bool bOk, const FString& Json)
-            {
-                TArray<TSharedPtr<FJsonValue>> Rows;
-                if (!bOk || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Rows))
-                {
-                    Done(false);
-                    return;
-                }
-                Inbox.Reset();
-                Trash.Reset();
-                for (const TSharedPtr<FJsonValue>& Value : Rows)
-                {
-                    const TSharedPtr<FJsonObject> Row = Value.IsValid() ? Value->AsObject() : nullptr;
-                    FNenLetter Letter;
-                    if (!ParseLetter(Row, Letter))
-                    {
-                        continue;
-                    }
-                    FString Sender, TrashedAt;
-                    Row->TryGetStringField(TEXT("sender"), Sender);
-                    Letter.bSentByMe = Sender == UserId;
-                    // Each side has its own trash: the sender's and the recipient's are separate columns
-                    const bool bTrashed = Row->TryGetStringField(
-                        Letter.bSentByMe ? TEXT("sender_trashed_at") : TEXT("trashed_at"), TrashedAt);
-                    (bTrashed ? Trash : Inbox).Add(MoveTemp(Letter));
-                }
-                OnInboxChanged.Broadcast();
-                Done(true);
-            });
+        if (PlayerNumber != 0)
+        {
+            FetchLetters(Done);
+            return;
+        }
+        // Mail rows show each writer's icon, so find out which player I am first.
+        // If that fails, still load the mail.
+        FetchCouple([this, Done](bool, bool, const FString&, bool) { FetchLetters(Done); });
     });
+}
+
+void UNenBackendSubsystem::FetchLetters(TFunction<void(bool)> Done)
+{
+    // Row-level security returns only letters I sent or that arrived for me
+    Rest(TEXT("GET"),
+         TEXT("mailbox?select=id,sender,message,items,sent_at,collected_at,trashed_at,sender_trashed_at")
+             TEXT("&order=sent_at.desc&limit=300"),
+         FString(),
+        [this, Done](bool bOk, const FString& Json)
+        {
+            TArray<TSharedPtr<FJsonValue>> Rows;
+            if (!bOk || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Rows))
+            {
+                Done(false);
+                return;
+            }
+            Inbox.Reset();
+            Trash.Reset();
+            for (const TSharedPtr<FJsonValue>& Value : Rows)
+            {
+                const TSharedPtr<FJsonObject> Row = Value.IsValid() ? Value->AsObject() : nullptr;
+                FNenLetter Letter;
+                if (!ParseLetter(Row, Letter))
+                {
+                    continue;
+                }
+                FString Sender, TrashedAt;
+                Row->TryGetStringField(TEXT("sender"), Sender);
+                Letter.bSentByMe = Sender == UserId;
+                // Each side has its own trash: the sender's and the recipient's are separate columns
+                const bool bTrashed = Row->TryGetStringField(
+                    Letter.bSentByMe ? TEXT("sender_trashed_at") : TEXT("trashed_at"), TrashedAt);
+                (bTrashed ? Trash : Inbox).Add(MoveTemp(Letter));
+            }
+            OnInboxChanged.Broadcast();
+            Done(true);
+        });
 }
 
 void UNenBackendSubsystem::FetchMailBP(FOnNenBackendDone OnDone)
@@ -281,11 +364,25 @@ void UNenBackendSubsystem::FetchMailBP(FOnNenBackendDone OnDone)
 }
 
 void UNenBackendSubsystem::SendPigeon(const FString& To, const FString& Body, const FString& From,
-                                      const TArray<FString>& Items, TFunction<void(bool, const FString&)> Done)
+                                      const TArray<FNenAttachment>& Attachments, TFunction<void(bool, const FString&)> Done)
 {
+    TArray<TSharedPtr<FJsonValue>> Items;
+    for (const FNenAttachment& Attachment : Attachments)
+    {
+        if (!IsRealFlower(Attachment.FlowerId))
+        {
+            continue;
+        }
+        TSharedRef<FJsonObject> Item = MakeShared<FJsonObject>();
+        Item->SetStringField(TEXT("flower"), Attachment.FlowerId.ToString());
+        Item->SetStringField(TEXT("color"), NenFlowerColor::ToString(Attachment.Color));
+        Item->SetStringField(TEXT("note"), Attachment.Note);
+        Items.Add(MakeShared<FJsonValueObject>(Item));
+    }
+
     TSharedRef<FJsonObject> Args = MakeShared<FJsonObject>();
     Args->SetStringField(TEXT("p_message"), PackLetterText(To, Body, From));
-    Args->SetArrayField(TEXT("p_items"), ToJsonStrings(Items));
+    Args->SetArrayField(TEXT("p_items"), Items);
     const FString ArgsString = JsonToString(Args);
 
     EnsureLoggedIn([this, ArgsString, Done](bool bLoggedIn)
@@ -307,15 +404,19 @@ void UNenBackendSubsystem::SendPigeon(const FString& To, const FString& Body, co
                 Inbox.Insert(MoveTemp(Letter), 0);
                 OnInboxChanged.Broadcast();
             }
+            if (bOk)
+            {
+                OnLetterSent.Broadcast();
+            }
             Done(bOk, Json);
         });
     });
 }
 
 void UNenBackendSubsystem::SendPigeonBP(const FString& To, const FString& Body, const FString& From,
-                                        const TArray<FString>& Items, FOnNenBackendDone OnDone)
+                                        const TArray<FNenAttachment>& Attachments, FOnNenBackendDone OnDone)
 {
-    SendPigeon(To, Body, From, Items, [OnDone](bool bOk, const FString&) { OnDone.ExecuteIfBound(bOk); });
+    SendPigeon(To, Body, From, Attachments, [OnDone](bool bOk, const FString&) { OnDone.ExecuteIfBound(bOk); });
 }
 
 int32 UNenBackendSubsystem::GetUnreadCount() const
@@ -704,7 +805,14 @@ namespace NenConsole
                 {
                     continue;
                 }
-                const FString Items = FString::Join(Letter.Items, TEXT(", "));
+                TArray<FString> Flowers;
+                for (const FNenAttachment& Attachment : Letter.Attachments)
+                {
+                    const FString Flower = NenFlowerColor::ToString(Attachment.Color) + TEXT(" ") + Attachment.FlowerId.ToString();
+                    Flowers.Add(Attachment.Note.IsEmpty() ? Flower
+                        : FString::Printf(TEXT("%s (\"%s\")"), *Flower, *Attachment.Note));
+                }
+                const FString Items = FString::Join(Flowers, TEXT(", "));
                 const FString Sender = Letter.From.IsEmpty() ? TEXT("partner") : Letter.From;
                 Print(FString::Printf(TEXT("Mail from %s: \"%s\"%s"), *Sender, *Letter.Body,
                                       Items.IsEmpty() ? TEXT("") : *(TEXT("  + ") + Items)));
@@ -812,7 +920,7 @@ namespace NenConsole
             }
             WithBackend(World, [Message](UNenBackendSubsystem* Backend)
             {
-                Backend->SendPigeon(TEXT(""), Message, TEXT("nen.Pigeon"), TArray<FString>(),
+                Backend->SendPigeon(TEXT(""), Message, TEXT("nen.Pigeon"), TArray<FNenAttachment>(),
                                     [Message](bool bOk, const FString& Json)
                 {
                     ReportRpc(bOk, Json, FString::Printf(TEXT("Pigeon sent: \"%s\""), *Message));

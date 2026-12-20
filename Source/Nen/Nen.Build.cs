@@ -18,7 +18,8 @@ public class Nen : ModuleRules
 			"StateTreeModule",
 			"GameplayStateTreeModule",
 			"UMG",
-			"Slate"
+			"Slate",
+			"SlateCore"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] { });
@@ -45,7 +46,12 @@ public class Nen : ModuleRules
 		{
 			"HTTP",
 			"Json",
-			"JsonUtilities"
+			"JsonUtilities",
+			"DeveloperSettings",
+			"CommonUI",
+			"CommonInput",
+			"LevelSequence",
+			"MovieScene"
 		});
 
 		// Uncomment if you are using Slate UI
