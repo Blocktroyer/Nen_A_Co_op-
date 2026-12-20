@@ -3,6 +3,9 @@
 #include "NenPigeon.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
+#include "Components/AudioComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
@@ -100,6 +103,46 @@ void ANenPigeon::Arrive(const FTransform& InPerch, const FVector& InAwayDirectio
 	SetActorRotation((-AwayDirection).Rotation());
 	SetActorTickEnabled(true);
 	SetState(ENenPigeonState::Arriving);
+
+	// Flaps that finish on touchdown
+	if (FlapSound)
+	{
+		const float Delay = FlightTime - GetFlapSoundLength();
+		if (Delay > 0.f)
+		{
+			GetWorldTimerManager().SetTimer(FlapSoundTimer, FTimerDelegate::CreateUObject(this, &ANenPigeon::PlayFlapSound, 0.f), Delay, false);
+		}
+		else
+		{
+			PlayFlapSound(-Delay);   // flight shorter than the sound: skip its start
+		}
+	}
+}
+
+float ANenPigeon::GetFlapSoundLength() const
+{
+	const float Length = FlapSound ? FlapSound->GetDuration() : 0.f;
+	// Looping or procedural sounds report a huge or zero length; treat them as starting on take-off/at once
+	return (Length > 0.f && Length < 60.f) ? Length : 0.f;
+}
+
+void ANenPigeon::PlayFlapSound(float StartTime)
+{
+	if (!FlapSound)
+	{
+		return;
+	}
+	if (FlapAudio)
+	{
+		FlapAudio->Stop();
+	}
+	FlapAudio = UGameplayStatics::SpawnSoundAttached(FlapSound, Mesh, NAME_None, FVector::ZeroVector,
+		EAttachLocation::KeepRelativeOffset, /*bStopWhenAttachedToDestroyed*/ true, 1.f, 1.f, StartTime);
+}
+
+void ANenPigeon::HandleFlapSoundFinished()
+{
+	Destroy();
 }
 
 void ANenPigeon::Leave()
@@ -135,7 +178,18 @@ void ANenPigeon::Tick(float DeltaSeconds)
 	case ENenPigeonState::Leaving:
 		if (bAirborne && AdvanceFlight(DeltaSeconds, /*bEaseOut*/ false))
 		{
-			Destroy();   // far away: nobody can see it any more
+			// Far away: nobody can see it any more. Let the flaps finish first, hidden.
+			if (FlapAudio && FlapAudio->IsPlaying())
+			{
+				SetActorHiddenInGame(true);
+				SetActorTickEnabled(false);
+				FlapAudio->OnAudioFinished.AddDynamic(this, &ANenPigeon::HandleFlapSoundFinished);
+				SetLifeSpan(FMath::Max(GetFlapSoundLength(), 0.1f));   // in case it never reports finishing
+			}
+			else
+			{
+				Destroy();
+			}
 		}
 		break;
 
@@ -257,6 +311,8 @@ void ANenPigeon::StartTakeOff()
 	}
 	bAirborne = false;
 	SetState(ENenPigeonState::Leaving);
+	GetWorldTimerManager().ClearTimer(FlapSoundTimer);
+	PlayFlapSound();
 	const float Length = PlayMontage(TakeOffMontage, TakeOffDuration);
 	GetWorldTimerManager().SetTimer(PhaseTimer, this, &ANenPigeon::StartFlyingAway, FMath::Max(Length, 0.01f));
 }

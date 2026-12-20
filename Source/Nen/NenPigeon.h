@@ -107,6 +107,14 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pigeon|Animation", meta=(ClampMin=0, Units="s"))
 	float TakeOffDuration = 0.5f;
 
+	/**
+	 *  Wing flaps, played on the pigeon as it flies. On arrival it starts early enough to end exactly
+	 *  on touchdown (if the flight is shorter than the sound, it starts part-way in); on leaving it
+	 *  starts with the take-off. Leave empty for no sound.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pigeon|Sound")
+	TObjectPtr<USoundBase> FlapSound;
+
 	/** Flying speed */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pigeon|Flight", meta=(ClampMin=1, Units="cm/s"))
 	float FlightSpeed = 900.f;
@@ -141,6 +149,10 @@ private:
 	void PlayIdleBreak();
 	void ScheduleIdleBreak();
 	void StartSitting();
+	void PlayFlapSound(float StartTime = 0.f);
+	float GetFlapSoundLength() const;
+	UFUNCTION()
+	void HandleFlapSoundFinished();
 
 	/** Plays the montage and returns how long it lasts, or Fallback if there isn't one */
 	float PlayMontage(UAnimMontage* Montage, float Fallback);
@@ -169,5 +181,8 @@ private:
 	FTimerHandle PhaseTimer;
 	FTimerHandle IdleBreakTimer;
 	FTimerHandle SitTimer;
+	FTimerHandle FlapSoundTimer;
+	UPROPERTY(Transient)
+	TObjectPtr<class UAudioComponent> FlapAudio;
 	int32 LastIdleBreak = INDEX_NONE;
 };
