@@ -413,6 +413,17 @@ void AHikePlayerController::HandleContinuePressed()
 	OnContinuePressed.Broadcast();
 }
 
+bool AHikePlayerController::InputKey(const FInputKeyEventArgs& Params)
+{
+	const bool bHandled = Super::InputKey(Params);
+	// Presses only: not releases or key repeat, and not analog input (sticks, triggers' axes, mouse movement)
+	if (bGameplayInputLocked && Params.Event == IE_Pressed && !Params.Key.IsAnalog())
+	{
+		OnAnyKeyPressed.Broadcast();
+	}
+	return bHandled;
+}
+
 void AHikePlayerController::OnUnPossess()
 {
 	// don't leave a stuck jump/run on the pawn we're leaving

@@ -8,12 +8,15 @@
 #include "Nen.h"
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/SphereComponent.h"
+#include "Engine/CollisionProfile.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PawnMovementComponent.h"
 #include "TimerManager.h"
+#include "Kismet/GameplayStatics.h"
 
 namespace
 {
@@ -40,11 +43,19 @@ ANenSobbingStone::ANenSobbingStone()
 	PlatformTrigger->SetCollisionProfileName(TEXT("OverlapAllDynamic"));
 	PlatformTrigger->SetGenerateOverlapEvents(true);
 
+	SoundRange = CreateDefaultSubobject<USphereComponent>(TEXT("SoundRange"));
+	SoundRange->SetupAttachment(Root);
+	SoundRange->SetSphereRadius(3000.f);
+	SoundRange->SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);   // only its radius is used
+	SoundRange->SetCanEverAffectNavigation(false);
+
 	WeepingSound = CreateDefaultSubobject<UAudioComponent>(TEXT("WeepingSound"));
 	WeepingSound->SetupAttachment(StoneMesh);
+	WeepingSound->bAutoActivate = false;   // starts when the player comes into Sound Range
 
 	WaterfallSound = CreateDefaultSubobject<UAudioComponent>(TEXT("WaterfallSound"));
 	WaterfallSound->SetupAttachment(StoneMesh);
+	WaterfallSound->bAutoActivate = false;
 
 	Interactable->Prompt = NSLOCTEXT("Nen", "TalkToStone", "Talk");
 
@@ -108,6 +119,11 @@ void ANenSobbingStone::BeginPlay()
 	Super::BeginPlay();   // shows a flower planted in an earlier session
 	PlatformTrigger->OnComponentBeginOverlap.AddDynamic(this, &ANenSobbingStone::HandlePlatformBeginOverlap);
 	PlatformTrigger->OnComponentEndOverlap.AddDynamic(this, &ANenSobbingStone::HandlePlatformEndOverlap);
+	FitAttenuationToRange(WeepingSound);
+	FitAttenuationToRange(WaterfallSound);
+	// Stop them even if the Blueprint has Auto Activate on; overlaps start them
+	WeepingSound->Stop();
+	WaterfallSound->Stop();
 
 	UNenFlowerSubsystem* Flowers = GetStoneFlowers(this);
 	FString State, Wanted;
@@ -158,8 +174,7 @@ void ANenSobbingStone::BeginPlay()
 		// Already comforted
 		bMet = true;
 		Interactable->bEnabled = false;
-		WeepingSound->Stop();
-		WaterfallSound->Stop();
+		bCrying = false;
 	}
 	else if (State == TEXT("met"))
 	{
@@ -179,12 +194,75 @@ void ANenSobbingStone::BeginPlay()
 		}
 	}
 	UpdateArguments();
+
+	// Checked by distance, so starting inside the range (or the player spawning late) still works
+	if (bCrying)
+	{
+		GetWorldTimerManager().SetTimer(SoundRangeTimer, this, &ANenSobbingStone::CheckSoundRange, 0.25f, true, 0.f);
+	}
+}
+
+void ANenSobbingStone::CheckSoundRange()
+{
+	if (!bCrying)
+	{
+		GetWorldTimerManager().ClearTimer(SoundRangeTimer);
+		return;
+	}
+	const APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (!Pawn)
+	{
+		return;
+	}
+	const float Radius = SoundRange->GetScaledSphereRadius();
+	SetCryingAudible(FVector::DistSquared(Pawn->GetActorLocation(), SoundRange->GetComponentLocation()) <= Radius * Radius);
+}
+
+void ANenSobbingStone::SetCryingAudible(bool bInAudible)
+{
+	if (!bCrying || bAudible == bInAudible)
+	{
+		return;
+	}
+	bAudible = bInAudible;
+	for (UAudioComponent* Sound : { WeepingSound.Get(), WaterfallSound.Get() })
+	{
+		if (!Sound)
+		{
+			continue;
+		}
+		if (bAudible)
+		{
+			Sound->FadeIn(SoundFadeInTime, 1.f);
+		}
+		else
+		{
+			Sound->FadeOut(SoundFadeOutTime, 0.f);
+		}
+	}
+}
+
+void ANenSobbingStone::FitAttenuationToRange(UAudioComponent* Sound) const
+{
+	// Only when nothing is set, so an Attenuation asset or override in the Blueprint wins
+	if (!Sound || Sound->AttenuationSettings || Sound->bOverrideAttenuation)
+	{
+		return;
+	}
+	const float Radius = SoundRange->GetScaledSphereRadius();
+	Sound->bOverrideAttenuation = true;
+	Sound->AttenuationOverrides.bAttenuate = true;
+	Sound->AttenuationOverrides.bSpatialize = true;
+	Sound->AttenuationOverrides.AttenuationShape = EAttenuationShape::Sphere;
+	Sound->AttenuationOverrides.AttenuationShapeExtents = FVector(Radius * 0.25f, 0.f, 0.f);
+	Sound->AttenuationOverrides.FalloffDistance = Radius * 0.75f;
 }
 
 void ANenSobbingStone::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	GetWorldTimerManager().ClearTimer(LandedTimer);
 	GetWorldTimerManager().ClearTimer(FetchTimeout);
+	GetWorldTimerManager().ClearTimer(SoundRangeTimer);
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -223,7 +301,15 @@ void ANenSobbingStone::CheckLanded()
 		return;
 	}
 	GetWorldTimerManager().ClearTimer(LandedTimer);
-	StartMeeting();
+	if (MeetDelay > 0.f)
+	{
+		// Stepping off the platform before it runs out clears this timer (see HandlePlatformEndOverlap)
+		GetWorldTimerManager().SetTimer(LandedTimer, this, &ANenSobbingStone::StartMeeting, MeetDelay, false);
+	}
+	else
+	{
+		StartMeeting();
+	}
 }
 
 void ANenSobbingStone::StartMeeting()
@@ -373,6 +459,7 @@ void ANenSobbingStone::UpdateArguments()
 		: NSLOCTEXT("Nen", "StoneAnyFlower", "flower");
 	for (UNenDialogueComponent* Dialogue : { MeetDialogue.Get(), BeforeChoosingDialogue.Get(), WrongFlowerDialogue.Get(), ThankYouDialogue.Get() })
 	{
+		Dialogue->Speaker = Stone;   // the name above the text box
 		Dialogue->SetArgument(TEXT("StoneName"), Stone);
 		Dialogue->SetArgument(TEXT("PartnerName"), Partner);
 		Dialogue->SetArgument(TEXT("FlowerName"), Flower);
@@ -392,6 +479,8 @@ void ANenSobbingStone::OnFlowerPlanted_Implementation(const FNenFlowerItem& Flow
 	{
 		Flowers->SetStoryValue(StoryKey(TEXT("state")), TEXT("done"));
 	}
+	bCrying = false;
+	bAudible = false;
 	WeepingSound->FadeOut(FadeOutTime, 0.f);
 	WaterfallSound->FadeOut(FadeOutTime, 0.f);
 	OnStopCrying();

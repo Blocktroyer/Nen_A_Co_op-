@@ -8,6 +8,7 @@
 
 class UAudioComponent;
 class UBoxComponent;
+class USphereComponent;
 struct FNenPartnerFlowers;
 
 /**
@@ -42,6 +43,18 @@ public:
 	/** Wanted when the partner's flowers can't be read (not paired, offline, playing alone) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Sobbing Stone")
 	FNenFlowerRequirement FallbackRequirement;
+
+	/** After landing on the platform, wait this long before the story starts. Stepping off cancels it. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Sobbing Stone", meta=(ClampMin=0, Units="s"))
+	float MeetDelay = 1.f;
+
+	/** The weeping and waterfall fade in over this long when the player comes into Sound Range */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Sobbing Stone|Sound", meta=(ClampMin=0, Units="s"))
+	float SoundFadeInTime = 2.f;
+
+	/** ...and fade out over this long when they leave it */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Sobbing Stone|Sound", meta=(ClampMin=0, Units="s"))
+	float SoundFadeOutTime = 2.f;
 
 	/** How long the weeping and waterfall take to fade out once it stops crying */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Sobbing Stone", meta=(ClampMin=0, Units="s"))
@@ -82,6 +95,11 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Sobbing Stone")
 	TObjectPtr<UBoxComponent> PlatformTrigger;
 
+	/** The weeping and waterfall play while the player is inside this (checked by distance, 4 times a second). Without attenuation set on a sound,
+	 *  it gets louder from this edge to a quarter of the way in. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Sobbing Stone")
+	TObjectPtr<USphereComponent> SoundRange;
+
 	/** Looping weeping, heard nearby (set the sound and attenuation) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Sobbing Stone")
 	TObjectPtr<UAudioComponent> WeepingSound;
@@ -106,6 +124,13 @@ private:
 	UFUNCTION()
 	void HandlePlatformEndOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp,
 	                              int32 OtherBodyIndex);
+
+	void CheckSoundRange();
+	FTimerHandle SoundRangeTimer;
+	void SetCryingAudible(bool bAudible);
+	void FitAttenuationToRange(UAudioComponent* Sound) const;
+	bool bCrying = true;
+	bool bAudible = false;
 
 	void CheckLanded();
 	void FetchWantedFlower();

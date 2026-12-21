@@ -7,6 +7,7 @@
 #include "NenDialogueWidget.generated.h"
 
 class UTextBlock;
+class UNenDialogueVoice;
 
 /**
  *  Make a Widget Blueprint with this as its parent and set it in Project Settings -> Game -> Nen ->
@@ -14,8 +15,7 @@ class UTextBlock;
  *    LineText       (Text, required)            - the line, typed out letter by letter
  *    SpeakerText    (Text, optional)            - who's talking; hidden when there's no speaker
  *    ContinueHint   (any widget, optional)      - shown once the whole line is out ("Press E", an arrow...)
- *    ContinueButton (Button or Common Button, optional) - click to continue; shows the mouse while talking
- *  Interact or Jump also continue: the first press finishes the line, the next goes on.
+ *  Interact or Jump continues: the first press finishes the line, the next goes on.
  */
 UCLASS(Abstract)
 class NEN_API UNenDialogueWidget : public UCommonUserWidget
@@ -24,8 +24,8 @@ class NEN_API UNenDialogueWidget : public UCommonUserWidget
 
 public:
 
-	/** Start typing out a line */
-	void ShowLine(const FText& Speaker, const FText& Line);
+	/** Start typing out a line in a voice (none: the Default Voice) */
+	void ShowLine(const FText& Speaker, const FText& Line, const UNenDialogueVoice* Voice = nullptr);
 
 	/** Still typing the current line? */
 	UFUNCTION(BlueprintPure, Category="Dialogue")
@@ -35,24 +35,17 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Dialogue")
 	void FinishTyping();
 
-	/** True if it has a Continue Button (the manager then shows the mouse) */
-	bool HasContinueButton() const { return ContinueButton != nullptr; }
-
-	/** Fired by the Continue Button */
-	FSimpleDelegate OnContinueClicked;
-
 protected:
 
-	virtual void NativeOnInitialized() override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
-	/** Letters per second */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Dialogue", meta=(ClampMin=1))
-	float CharactersPerSecond = 40.f;
+	/** Used when the conversation has no voice of its own. None: 40 letters a second, silent. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Dialogue")
+	TObjectPtr<const UNenDialogueVoice> DefaultVoice;
 
-	/** Extra wait after . ! ? and , while typing (seconds) */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Dialogue", meta=(ClampMin=0, Units="s"))
-	float PunctuationPause = 0.2f;
+	/** The voice of the line being shown */
+	UFUNCTION(BlueprintPure, Category="Dialogue")
+	const UNenDialogueVoice* GetVoice() const { return Voice; }
 
 	/** A new line started (play an animation, a sound...) */
 	UFUNCTION(BlueprintImplementableEvent, Category="Dialogue")
@@ -75,15 +68,21 @@ protected:
 	UPROPERTY(meta=(BindWidgetOptional))
 	TObjectPtr<UWidget> ContinueHint;
 
-	UPROPERTY(meta=(BindWidgetOptional))
-	TObjectPtr<UWidget> ContinueButton;
 
 private:
 
-	UFUNCTION()
-	void HandleContinueButtonClicked();
-	void HandleCommonContinueClicked();
 	void SetShownCharacters(int32 Count);
+	void PlayBlip();
+	float GetRest(TCHAR Char) const;
+
+	UPROPERTY(Transient)
+	TObjectPtr<const UNenDialogueVoice> Voice;
+	int32 LettersSinceBlip = 0;
+	int32 LastBlip = INDEX_NONE;
+	TCHAR LastLetter = 0;
+
+	UPROPERTY(Transient)
+	TObjectPtr<class UAudioComponent> CurrentBlip;
 
 	FString FullLine;
 	int32 Shown = 0;

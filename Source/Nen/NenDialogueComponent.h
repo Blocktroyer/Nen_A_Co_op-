@@ -6,6 +6,8 @@
 #include "Components/ActorComponent.h"
 #include "NenDialogueComponent.generated.h"
 
+class UNenDialogueVoice;
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnNenDialogueFinished);
 
 /**
@@ -26,6 +28,10 @@ public:
 	/** One entry per box. {Name} is replaced by the argument set with that name. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Dialogue", meta=(MultiLine=true))
 	TArray<FText> Lines;
+
+	/** How the speaker sounds and talks (blips, speed, rests). None: the dialogue box's Default Voice. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Dialogue")
+	TObjectPtr<UNenDialogueVoice> Voice;
 
 	/** After the last line, once the box has closed */
 	UPROPERTY(BlueprintAssignable, Category="Dialogue")

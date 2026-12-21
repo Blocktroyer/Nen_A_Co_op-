@@ -8,14 +8,15 @@
 
 class UNenDialogueWidget;
 class AHikePlayerController;
+class UNenDialogueVoice;
 
 DECLARE_DYNAMIC_DELEGATE(FOnNenDialogueDone);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnNenDialogueEvent);
 
 /**
  *  Shows a conversation (lines, no choices) in the Dialogue Widget Class from Project Settings ->
- *  Game -> Nen. While it runs the player can't move; Interact or Jump (or the widget's Continue
- *  Button) finishes the typing, then moves to the next line. After the last line the box closes,
+ *  Game -> Nen. While it runs the player can't move; Interact or Jump
+ *  finishes the typing, then moves to the next line. After the last line the box closes,
  *  the player can move again, and the On Done callback runs.
  *  Actors usually play their lines through a Nen Dialogue Component rather than calling this directly.
  */
@@ -27,10 +28,10 @@ class NEN_API UNenDialogueSubsystem : public UWorldSubsystem
 public:
 
 	/** Start a conversation. False (and nothing happens) if one is already running. */
-	bool StartDialogue(const FText& Speaker, const TArray<FText>& Lines, TFunction<void()> OnDone = nullptr);
+	bool StartDialogue(const FText& Speaker, const TArray<FText>& Lines, TFunction<void()> OnDone = nullptr, const UNenDialogueVoice* Voice = nullptr);
 
 	UFUNCTION(BlueprintCallable, Category="Nen|Dialogue", meta=(DisplayName="Start Dialogue", AutoCreateRefTerm="OnDone"))
-	bool StartDialogueBP(const FText& Speaker, const TArray<FText>& Lines, const FOnNenDialogueDone& OnDone);
+	bool StartDialogueBP(const FText& Speaker, const TArray<FText>& Lines, const FOnNenDialogueDone& OnDone, const UNenDialogueVoice* Voice = nullptr);
 
 	UFUNCTION(BlueprintPure, Category="Nen|Dialogue")
 	bool IsDialogueActive() const { return bActive; }
@@ -62,11 +63,13 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UNenDialogueWidget> Widget;
 
+	UPROPERTY(Transient)
+	TObjectPtr<const UNenDialogueVoice> Voice;
+
 	TWeakObjectPtr<AHikePlayerController> Controller;
 	FText Speaker;
 	TArray<FText> Lines;
 	int32 LineIndex = 0;
 	bool bActive = false;
-	bool bShowedCursor = false;
 	TFunction<void()> OnDoneCallback;
 };

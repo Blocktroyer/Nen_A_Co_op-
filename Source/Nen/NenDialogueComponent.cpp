@@ -28,7 +28,7 @@ bool UNenDialogueComponent::Play(TFunction<void()> OnDone)
 		{
 			OnDone();
 		}
-	});
+	}, Voice);
 }
 
 void UNenDialogueComponent::SetArgument(const FString& Name, const FText& Value)

@@ -68,6 +68,10 @@ public:
 	UPROPERTY(BlueprintAssignable, Category="Cutscene")
 	FOnNenContinuePressed OnContinuePressed;
 
+	/** Any key, mouse button or gamepad button pressed while gameplay input is locked (sticks and mouse movement don't count) */
+	UPROPERTY(BlueprintAssignable, Category="Cutscene")
+	FOnNenContinuePressed OnAnyKeyPressed;
+
 	// ---------------------------------------------------------------- golden flowers
 
 	/** Set the pawn's flaps to the golden flowers in the inventory (called on possess and whenever the inventory changes) */
@@ -156,6 +160,7 @@ protected:
 	float MoveBasisTurnRate = 120.f;
 
 	virtual void SetupInputComponent() override;
+	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 	virtual void OnUnPossess() override;
 
 	void HandleMove(const FInputActionValue& Value);

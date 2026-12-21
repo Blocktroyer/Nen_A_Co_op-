@@ -2,12 +2,13 @@
 
 #include "NenDialogueSubsystem.h"
 #include "NenDialogueWidget.h"
+#include "NenDialogueVoice.h"
 #include "NenSettings.h"
 #include "HikePlayerController.h"
 #include "Nen.h"
 #include "Engine/World.h"
 
-bool UNenDialogueSubsystem::StartDialogue(const FText& InSpeaker, const TArray<FText>& InLines, TFunction<void()> OnDone)
+bool UNenDialogueSubsystem::StartDialogue(const FText& InSpeaker, const TArray<FText>& InLines, TFunction<void()> OnDone, const UNenDialogueVoice* InVoice)
 {
 	if (bActive)
 	{
@@ -50,46 +51,37 @@ bool UNenDialogueSubsystem::StartDialogue(const FText& InSpeaker, const TArray<F
 			}
 			return false;
 		}
-		Widget->OnContinueClicked.BindUObject(this, &UNenDialogueSubsystem::Advance);
 	}
 
 	bActive = true;
 	Controller = PC;
 	Speaker = InSpeaker;
+	Voice = InVoice;
 	Lines = MoveTemp(NonEmpty);
 	LineIndex = 0;
 	OnDoneCallback = MoveTemp(OnDone);
 
-	// Hold the player still; Interact / Jump now arrive as Continue
+	// Hold the player still; Interact or Jump now continues
 	PC->SetGameplayInputLocked(true);
 	PC->OnContinuePressed.AddUniqueDynamic(this, &UNenDialogueSubsystem::HandleContinuePressed);
 
 	Widget->AddToPlayerScreen(20);
-	bShowedCursor = Widget->HasContinueButton() && !PC->bShowMouseCursor;
-	if (bShowedCursor)
-	{
-		FInputModeGameAndUI Mode;
-		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-		Mode.SetHideCursorDuringCapture(false);
-		PC->SetInputMode(Mode);
-		PC->SetShowMouseCursor(true);
-	}
 
 	OnDialogueStarted.Broadcast();
 	ShowCurrentLine();
 	return true;
 }
 
-bool UNenDialogueSubsystem::StartDialogueBP(const FText& InSpeaker, const TArray<FText>& InLines, const FOnNenDialogueDone& OnDone)
+bool UNenDialogueSubsystem::StartDialogueBP(const FText& InSpeaker, const TArray<FText>& InLines, const FOnNenDialogueDone& OnDone, const UNenDialogueVoice* InVoice)
 {
-	return StartDialogue(InSpeaker, InLines, [OnDone]() { OnDone.ExecuteIfBound(); });
+	return StartDialogue(InSpeaker, InLines, [OnDone]() { OnDone.ExecuteIfBound(); }, InVoice);
 }
 
 void UNenDialogueSubsystem::ShowCurrentLine()
 {
 	if (Widget && Lines.IsValidIndex(LineIndex))
 	{
-		Widget->ShowLine(Speaker, Lines[LineIndex]);
+		Widget->ShowLine(Speaker, Lines[LineIndex], Voice);
 	}
 }
 
@@ -134,15 +126,10 @@ void UNenDialogueSubsystem::EndDialogue()
 	if (AHikePlayerController* PC = Controller.Get())
 	{
 		PC->OnContinuePressed.RemoveDynamic(this, &UNenDialogueSubsystem::HandleContinuePressed);
-		if (bShowedCursor)
-		{
-			PC->SetInputMode(FInputModeGameOnly());
-			PC->SetShowMouseCursor(false);
-		}
 		PC->SetGameplayInputLocked(false);
 	}
-	bShowedCursor = false;
 	Lines.Reset();
+	Voice = nullptr;
 	OnDialogueEnded.Broadcast();
 
 	// Last, so the callback can start the next conversation or open a menu
