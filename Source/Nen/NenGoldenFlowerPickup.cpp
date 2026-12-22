@@ -1,6 +1,9 @@
 // Nen - a golden flower: picking it plays a short cutscene before it joins the inventory
 
 #include "NenGoldenFlowerPickup.h"
+#include "NenAudio.h"
+#include "Components/AudioComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "HikePlayerController.h"
 #include "NenInteractableComponent.h"
 #include "Nen.h"
@@ -31,6 +34,30 @@ void ANenGoldenFlowerPickup::ResetPickup()
 	}
 	Super::ResetPickup();
 	Color = ENenFlowerColor::Gold;
+	StartShimmer();
+}
+
+void ANenGoldenFlowerPickup::BeginPlay()
+{
+	Super::BeginPlay();   // hides it if it was picked in an earlier session
+	StartShimmer();
+}
+
+void ANenGoldenFlowerPickup::StartShimmer()
+{
+	if (!ShimmerLoop || IsPicked())
+	{
+		return;
+	}
+	if (!ShimmerAudio)
+	{
+		ShimmerAudio = UGameplayStatics::SpawnSoundAttached(ShimmerLoop, Mesh, NAME_None, FVector::ZeroVector,
+			EAttachLocation::KeepRelativeOffset, /*bStopWhenAttachedToDestroyed*/ true, 1.f, 1.f, 0.f, nullptr, nullptr, /*bAutoDestroy*/ false);
+	}
+	else if (!ShimmerAudio->IsPlaying())
+	{
+		ShimmerAudio->Play();
+	}
 }
 
 void ANenGoldenFlowerPickup::BeginPick(AActor* Picker)
@@ -48,6 +75,7 @@ void ANenGoldenFlowerPickup::BeginPick(AActor* Picker)
 		UE_LOG(LogNen, Warning, TEXT("%s: picker has no Hike player controller, skipping the cutscene"), *GetName());
 		if (CompletePick(Picker))
 		{
+			NenAudio::Play2D(this, RewardSound);
 			OnGoldenFlowerAccepted(Picker);
 		}
 		return;
@@ -69,6 +97,14 @@ void ANenGoldenFlowerPickup::StartStage(ENenGoldenFlowerStage NewStage)
 	if (AHikePlayerController* Controller = CutsceneController.Get())
 	{
 		Controller->SetContinuePrompt(NewStage == ENenGoldenFlowerStage::Waiting ? ContinuePrompt : FText::GetEmpty());
+	}
+	if (NewStage == ENenGoldenFlowerStage::Pickup)
+	{
+		if (ShimmerAudio)
+		{
+			ShimmerAudio->FadeOut(0.5f, 0.f);
+		}
+		NenAudio::Play2D(this, PickupStageSound);
 	}
 	OnStageStarted(NewStage);
 
@@ -190,6 +226,7 @@ void ANenGoldenFlowerPickup::FinishCutscene()
 	// Into the inventory: the controller hears the inventory change and adds a flap
 	if (CompletePick(Picker))
 	{
+		NenAudio::Play2D(this, RewardSound);
 		OnGoldenFlowerAccepted(Picker);
 	}
 }

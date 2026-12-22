@@ -1,6 +1,7 @@
 // Nen - the flower inventory: a grid of flowers on the left, the hovered flower's details on the right
 
 #include "NenFlowerInventoryWidget.h"
+#include "NenAudio.h"
 #include "NenFlowerSlotWidget.h"
 #include "NenFlowerSubsystem.h"
 #include "CommonButtonBase.h"
@@ -36,6 +37,7 @@ void UNenFlowerInventoryWidget::NativeOnInitialized()
 void UNenFlowerInventoryWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
+	NenAudio::Play2D(this, OpenSound);
 	if (UNenFlowerSubsystem* Flowers = GetInventoryFlowers(this))
 	{
 		Flowers->OnInventoryChanged.AddUniqueDynamic(this, &UNenFlowerInventoryWidget::HandleInventoryChanged);
@@ -49,6 +51,10 @@ void UNenFlowerInventoryWidget::NativeDestruct()
 	if (UNenFlowerSubsystem* Flowers = GetInventoryFlowers(this))
 	{
 		Flowers->OnInventoryChanged.RemoveDynamic(this, &UNenFlowerInventoryWidget::HandleInventoryChanged);
+	}
+	if (const UWorld* World = GetWorld(); World && !World->bIsTearingDown)
+	{
+		NenAudio::Play2D(this, CloseSound);
 	}
 	OnInventoryClosed.Broadcast();
 	Super::NativeDestruct();
@@ -285,6 +291,10 @@ void UNenFlowerInventoryWidget::ConfirmSelection()
 	if (Mode == ENenFlowerInventoryMode::Browse || !GetChosenFlower(Flower))
 	{
 		return;
+	}
+	if (Mode == ENenFlowerInventoryMode::PickAttachment && !Flower.IsBlank())
+	{
+		NenAudio::Play2D(this, AttachSound);
 	}
 	OnFlowerChosen.Broadcast(Flower);
 	CloseInventory();

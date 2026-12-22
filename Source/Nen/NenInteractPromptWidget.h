@@ -6,6 +6,7 @@
 #include "CommonUserWidget.h"
 #include "NenInteractPromptWidget.generated.h"
 
+class USoundBase;
 class UCommonActionWidget;
 class UInputAction;
 class UTextBlock;
@@ -48,6 +49,10 @@ protected:
 	 */
 	UFUNCTION(BlueprintNativeEvent, Category="Interaction")
 	void OnPromptShownChanged(bool bIsShown);
+
+	/** The prompt popped up */
+	UPROPERTY(EditAnywhere, Category="Interaction")
+	TObjectPtr<USoundBase> ShowSound;
 
 	UPROPERTY(meta=(BindWidget))
 	TObjectPtr<UTextBlock> PromptText;

@@ -8,6 +8,7 @@
 #include "Types/SlateEnums.h"
 #include "NenLetterComposeWidget.generated.h"
 
+class USoundBase;
 class UEditableText;
 class UMultiLineEditableText;
 class UNenAttachmentButtonWidget;
@@ -65,6 +66,18 @@ public:
 protected:
 
 	virtual void NativeOnInitialized() override;
+
+	/** The server accepted the letter */
+	UPROPERTY(EditAnywhere, Category="Letter|Sound")
+	TObjectPtr<USoundBase> SendSound;
+
+	/** The letter was scrapped */
+	UPROPERTY(EditAnywhere, Category="Letter|Sound")
+	TObjectPtr<USoundBase> ScrapSound;
+
+	/** Sending failed */
+	UPROPERTY(EditAnywhere, Category="Letter|Sound")
+	TObjectPtr<USoundBase> SendFailedSound;
 
 	/** Sending failed (offline, or not paired yet). The letter is still in the fields. */
 	UFUNCTION(BlueprintImplementableEvent, Category="Letter")

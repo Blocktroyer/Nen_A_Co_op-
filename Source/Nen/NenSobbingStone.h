@@ -6,6 +6,7 @@
 #include "NenPlanter.h"
 #include "NenSobbingStone.generated.h"
 
+class USoundBase;
 class UAudioComponent;
 class UBoxComponent;
 class USphereComponent;
@@ -59,6 +60,14 @@ public:
 	/** How long the weeping and waterfall take to fade out once it stops crying */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Sobbing Stone", meta=(ClampMin=0, Units="s"))
 	float FadeOutTime = 3.f;
+
+	/** The success sound once it stops crying */
+	UPROPERTY(EditAnywhere, Category="Sobbing Stone|Sound")
+	TObjectPtr<USoundBase> StopCryingSound;
+
+	/** Seconds after it stops crying before Stop Crying Sound plays */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Sobbing Stone|Sound", meta=(ClampMin=0, Units="s"))
+	float StopCryingSoundDelay = 1.f;
 
 	UFUNCTION(BlueprintPure, Category="Sobbing Stone")
 	bool HasMet() const { return bMet; }

@@ -1,5 +1,6 @@
 // NenMailbox.cpp
 #include "NenMailbox.h"
+#include "NenAudio.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/ArrowComponent.h"
@@ -92,6 +93,7 @@ void ANenMailbox::HandleInteracted(AActor* Interactor)
 	}
 	bOpen = true;
 	bSentWhileOpen = false;
+	NenAudio::Play2D(this, OpenSound);
 	OnOpened(Interactor);
 }
 
@@ -205,6 +207,10 @@ void ANenMailbox::HandleLetterSent()
 
 void ANenMailbox::MailboxClosed()
 {
+	if (bOpen)
+	{
+		NenAudio::Play2D(this, CloseSound);
+	}
 	const bool bSent = bOpen && bSentWhileOpen;
 	bOpen = false;
 	bSentWhileOpen = false;

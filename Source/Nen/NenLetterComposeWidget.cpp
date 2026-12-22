@@ -1,6 +1,7 @@
 // Nen - writing a letter: "Dear <name>,", the letter, "Love, <name>", and a flower if you like
 
 #include "NenLetterComposeWidget.h"
+#include "NenAudio.h"
 #include "NenAttachmentButtonWidget.h"
 #include "NenBackendSubsystem.h"
 #include "NenFlowerSubsystem.h"
@@ -90,6 +91,7 @@ void UNenLetterComposeWidget::ClearFields()
 void UNenLetterComposeWidget::ScrapLetter()
 {
 	ClearFields();
+	NenAudio::Play2D(this, ScrapSound);
 	OnLetterScrapped.Broadcast();
 }
 
@@ -123,10 +125,12 @@ void UNenLetterComposeWidget::SendLetter()
 			if (bOk)
 			{
 				This->ClearFields();
+				NenAudio::Play2D(This, This->SendSound);
 				This->OnLetterSent.Broadcast();
 			}
 			else
 			{
+				NenAudio::Play2D(This, This->SendFailedSound);
 				This->OnSendFailed();
 			}
 		});

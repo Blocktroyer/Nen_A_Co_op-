@@ -7,6 +7,7 @@
 #include "NenBackendSubsystem.h"
 #include "NenMailRowWidget.generated.h"
 
+class USoundBase;
 class UButton;
 class UImage;
 class UTextBlock;
@@ -46,6 +47,14 @@ protected:
 	virtual void NativeOnInitialized() override;
 	virtual void NativeConstruct() override;
 
+	/** The mouse moved onto the row */
+	UPROPERTY(EditAnywhere, Category="Mail Row|Sound")
+	TObjectPtr<USoundBase> HoverSound;
+
+	/** The row was pressed */
+	UPROPERTY(EditAnywhere, Category="Mail Row|Sound")
+	TObjectPtr<USoundBase> ClickSound;
+
 	/** Icon for letters written by player 1 (who created the invite code) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Mail Row")
 	TObjectPtr<UTexture2D> PlayerOneIcon;
@@ -82,6 +91,9 @@ private:
 
 	UFUNCTION()
 	void HandleClicked();
+
+	UFUNCTION()
+	void HandleHovered();
 
 	void UpdateRow();
 };

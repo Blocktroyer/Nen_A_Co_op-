@@ -221,6 +221,13 @@ void AHikePlayerController::UpdateInteractPrompt()
 void AHikePlayerController::OnPossess(APawn* InPawn)
 {
 	Super::OnPossess(InPawn);
+
+	// World sounds get louder as the hiker gets close, not the camera (it can be far away).
+	// Left and right still follow the camera.
+	if (InPawn && IsLocalController())
+	{
+		SetAudioListenerAttenuationOverride(InPawn->GetRootComponent(), FVector::ZeroVector);
+	}
 	RefreshGoldenFlowers();
 
 	// next tick: by then the level's cameras have begun play and registered with Black Eye

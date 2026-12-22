@@ -8,6 +8,7 @@
 
 class UArrowComponent;
 class UBoxComponent;
+class USoundBase;
 
 /**
  *  A current flowing along the Box's forward (X) axis at CurrentSpeed.
@@ -74,7 +75,28 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Current|Debug")
 	bool bShowArrowInGame = false;
 
+	/** Loops across the whole box while playing (wind, an updraft). Leave empty for rivers. */
+	UPROPERTY(EditAnywhere, Category="Current|Sound")
+	TObjectPtr<USoundBase> LoopSound;
+
+	/** Plays when the player enters (a gust's first whoosh) */
+	UPROPERTY(EditAnywhere, Category="Current|Sound")
+	TObjectPtr<USoundBase> EnterSound;
+
+	UPROPERTY(EditAnywhere, Category="Current|Sound", meta=(ClampMin=0, ClampMax=2))
+	float SoundVolume = 1.f;
+
+	/** The loop fades to silence this far outside the box */
+	UPROPERTY(EditAnywhere, Category="Current|Sound", meta=(ClampMin=1, Units="cm"))
+	float SoundFalloff = 800.f;
+
 private:
+
+	UFUNCTION()
+	void HandleBeginOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
+	                        int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
+
+	double LastEnterSoundTime = -100.0;
 
 	// Stretch the arrow across the box's length
 	void FitArrowToBox();

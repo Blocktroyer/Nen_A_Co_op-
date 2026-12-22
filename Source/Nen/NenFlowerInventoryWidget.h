@@ -7,6 +7,7 @@
 #include "NenFlowerTypes.h"
 #include "NenFlowerInventoryWidget.generated.h"
 
+class USoundBase;
 class UCommonButtonBase;
 class UNenFlowerSlotWidget;
 class UTextBlock;
@@ -124,6 +125,18 @@ protected:
 	/** The widget used for each flower in the grid (a Widget Blueprint of Nen Flower Slot Widget) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Flower Inventory")
 	TSubclassOf<UNenFlowerSlotWidget> SlotClass;
+
+	/** The book opens */
+	UPROPERTY(EditAnywhere, Category="Flower Inventory|Sound")
+	TObjectPtr<USoundBase> OpenSound;
+
+	/** The book closes */
+	UPROPERTY(EditAnywhere, Category="Flower Inventory|Sound")
+	TObjectPtr<USoundBase> CloseSound;
+
+	/** A flower was chosen for a letter */
+	UPROPERTY(EditAnywhere, Category="Flower Inventory|Sound")
+	TObjectPtr<USoundBase> AttachSound;
 
 	/** Flowers per row */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Flower Inventory", meta=(ClampMin="1"))

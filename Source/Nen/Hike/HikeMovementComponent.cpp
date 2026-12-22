@@ -3,6 +3,7 @@
 #include "HikeMovementComponent.h"
 #include "HikeCharacter.h"
 #include "NenWetnessComponent.h"
+#include "HikeAudioComponent.h"
 #include "NenPushZone.h"
 #include "GameFramework/Character.h"
 
@@ -203,6 +204,7 @@ void UHikeMovementComponent::PerformJump(bool bIsFlap)
 	{
 		if (AHikeCharacter* HikeCharacter = Cast<AHikeCharacter>(CharacterOwner))
 		{
+			HikeCharacter->GetHikeAudio()->HandleJump(bIsFlap);
 			HikeCharacter->OnHikeJump(bIsFlap);
 		}
 	}
@@ -221,6 +223,7 @@ void UHikeMovementComponent::SetGliding(bool bNewGliding)
 	{
 		if (AHikeCharacter* HikeCharacter = Cast<AHikeCharacter>(CharacterOwner))
 		{
+			HikeCharacter->GetHikeAudio()->HandleGlideChanged(bIsGliding);
 			HikeCharacter->OnGlideChanged(bIsGliding);
 		}
 	}

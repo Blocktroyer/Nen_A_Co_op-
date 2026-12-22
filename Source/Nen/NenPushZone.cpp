@@ -1,8 +1,12 @@
 // Nen - a box with a current flowing through it (wind, a river, an updraft)
 
 #include "NenPushZone.h"
+#include "NenAudio.h"
 #include "Components/ArrowComponent.h"
+#include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
 
 namespace
 {
@@ -57,4 +61,37 @@ void ANenPushZone::BeginPlay()
 {
 	Super::BeginPlay();
 	Arrow->SetHiddenInGame(!bShowArrowInGame);
+
+	if (LoopSound)
+	{
+		// Full volume anywhere in the box, fading out around it
+		UAudioComponent* Loop = NewObject<UAudioComponent>(this, TEXT("LoopAudio"));
+		Loop->bAutoActivate = false;
+		Loop->SetupAttachment(Box);
+		Loop->SetSound(LoopSound);
+		Loop->SetVolumeMultiplier(SoundVolume);
+		Loop->bOverrideAttenuation = true;
+		Loop->AttenuationOverrides.AttenuationShape = EAttenuationShape::Box;
+		Loop->AttenuationOverrides.AttenuationShapeExtents = Box->GetScaledBoxExtent();
+		Loop->AttenuationOverrides.FalloffDistance = SoundFalloff;
+		Loop->RegisterComponent();
+		Loop->FadeIn(1.f);
+	}
+	if (EnterSound)
+	{
+		Box->OnComponentBeginOverlap.AddDynamic(this, &ANenPushZone::HandleBeginOverlap);
+	}
+}
+
+void ANenPushZone::HandleBeginOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
+	int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
+{
+	const APawn* Pawn = Cast<APawn>(OtherActor);
+	const double Now = GetWorld()->GetTimeSeconds();
+	// Capsule and mesh both overlap, and players hop in and out: one whoosh every couple of seconds
+	if (Pawn && Pawn->IsPlayerControlled() && Now - LastEnterSoundTime > 2.0)
+	{
+		LastEnterSoundTime = Now;
+		NenAudio::Play2D(this, EnterSound, SoundVolume, 0.05f);
+	}
 }

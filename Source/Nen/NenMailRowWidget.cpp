@@ -1,6 +1,7 @@
 // Nen - one letter in the mailbox list: the writer's icon, who it's from, and the first lines
 
 #include "NenMailRowWidget.h"
+#include "NenAudio.h"
 #include "Components/Button.h"
 #include "Components/Image.h"
 #include "Components/TextBlock.h"
@@ -11,6 +12,7 @@ void UNenMailRowWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
 	MailRow->OnClicked.AddUniqueDynamic(this, &UNenMailRowWidget::HandleClicked);
+	MailRow->OnHovered.AddUniqueDynamic(this, &UNenMailRowWidget::HandleHovered);
 	// Wrap long lines, and end with "..." where the text box runs out of height
 	PreviewText->SetAutoWrapText(true);
 	PreviewText->SetTextOverflowPolicy(ETextOverflowPolicy::MultilineEllipsis);
@@ -28,8 +30,14 @@ void UNenMailRowWidget::SetLetter(const FNenLetter& NewLetter)
 	UpdateRow();
 }
 
+void UNenMailRowWidget::HandleHovered()
+{
+	NenAudio::Play2D(this, HoverSound, 1.f, 0.05f);
+}
+
 void UNenMailRowWidget::HandleClicked()
 {
+	NenAudio::Play2D(this, ClickSound);
 	OnRowClicked.Broadcast(Letter);
 }
 

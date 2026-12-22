@@ -1,6 +1,7 @@
 // Nen - A Short Hike style character body
 
 #include "HikeCharacter.h"
+#include "HikeAudioComponent.h"
 #include "HikeMovementComponent.h"
 #include "NenWetnessComponent.h"
 #include "Camera/CameraComponent.h"
@@ -34,6 +35,7 @@ AHikeCharacter::AHikeCharacter(const FObjectInitializer& ObjectInitializer)
 	FollowCamera->bUsePawnControlRotation = false;
 
 	Wetness = CreateDefaultSubobject<UNenWetnessComponent>(TEXT("Wetness"));
+	HikeAudio = CreateDefaultSubobject<UHikeAudioComponent>(TEXT("HikeAudio"));
 }
 
 UHikeMovementComponent* AHikeCharacter::GetHikeMovement() const

@@ -7,6 +7,7 @@
 #include "NenFlowerTypes.h"
 #include "NenFlowerPickup.generated.h"
 
+class USoundBase;
 class UNenInteractableComponent;
 class UNenWiggleComponent;
 class UStaticMeshComponent;
@@ -107,6 +108,14 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Flower")
 	bool bRemoveOnceCollected = false;
 
+	/** One of these plays when the player brushes past */
+	UPROPERTY(EditAnywhere, Category="Flower|Sound")
+	TArray<TObjectPtr<USoundBase>> RustleSounds;
+
+	/** Picked: the flower goes into the inventory */
+	UPROPERTY(EditAnywhere, Category="Flower|Sound")
+	TObjectPtr<USoundBase> PickSound;
+
 	/** Picked: called after the flower is added to the inventory (play a sound, a sparkle...) */
 	UFUNCTION(BlueprintImplementableEvent, Category="Flower")
 	void OnPicked(AActor* Picker, const FNenFlowerItem& Item);
@@ -115,6 +124,11 @@ private:
 
 	UFUNCTION()
 	void HandleInteracted(AActor* Interactor);
+
+	UFUNCTION()
+	void HandleWiggle(AActor* Toucher, FVector Direction);
+
+	int32 LastRustle = INDEX_NONE;
 
 	UFUNCTION()
 	TArray<FName> GetFlowerIdOptions() const;

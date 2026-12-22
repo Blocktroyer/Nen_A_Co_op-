@@ -263,6 +263,9 @@ def main():
         for i in range(len(mesh.static_materials)):
             mesh.set_material(i, mi)
         lods = add_lods(mesh, source_name, uv_channel)
+        # Collide with the visible shape: the generated convex fills hollows and makes invisible walls
+        mesh.get_editor_property("body_setup").set_editor_property(
+            "collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
         assets.save_loaded_asset(mesh)
         size = mesh.get_bounding_box().max - mesh.get_bounding_box().min
         log(f"{name}: {size.x:.0f} x {size.y:.0f} x {size.z:.0f} cm, mask on UV{uv_channel}, "

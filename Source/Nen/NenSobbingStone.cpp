@@ -1,6 +1,7 @@
 // Nen - the sobbing stone: a planter on a platform that wants a flower from the other side of the mountain
 
 #include "NenSobbingStone.h"
+#include "NenAudio.h"
 #include "NenBackendSubsystem.h"
 #include "NenDialogueComponent.h"
 #include "NenFlowerSubsystem.h"
@@ -483,6 +484,11 @@ void ANenSobbingStone::OnFlowerPlanted_Implementation(const FNenFlowerItem& Flow
 	bAudible = false;
 	WeepingSound->FadeOut(FadeOutTime, 0.f);
 	WaterfallSound->FadeOut(FadeOutTime, 0.f);
+	FTimerHandle SuccessTimer;
+	GetWorldTimerManager().SetTimer(SuccessTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
+	{
+		NenAudio::Play2D(this, StopCryingSound);
+	}), FMath::Max(StopCryingSoundDelay, 0.01f), false);
 	OnStopCrying();
 
 	UpdateArguments();

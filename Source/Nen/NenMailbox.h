@@ -5,6 +5,7 @@
 #include "GameFramework/Actor.h"
 #include "NenMailbox.generated.h"
 
+class USoundBase;
 class UStaticMeshComponent;
 class USphereComponent;
 class UArrowComponent;
@@ -75,6 +76,13 @@ protected:
 	// Shown instead of the compose screen while the pigeon is delivering. {Name} is Pigeon Name.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Pigeon", meta = (MultiLine = true))
 	FText DeliveryMessage = NSLOCTEXT("Nen", "PigeonDelivering", "Pigeon {Name} is currently making a delivery. Please try again later.");
+
+	// The little wooden door, when the mail screen opens and closes
+	UPROPERTY(EditAnywhere, Category = "Mailbox|Sound")
+	TObjectPtr<USoundBase> OpenSound;
+
+	UPROPERTY(EditAnywhere, Category = "Mailbox|Sound")
+	TObjectPtr<USoundBase> CloseSound;
 
 	// Call when the mail screen closes. If a letter was sent while it was open, the pigeon flies off with it.
 	UFUNCTION(BlueprintCallable, Category = "Mailbox")

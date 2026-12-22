@@ -1,6 +1,7 @@
 // Nen - the "[E] Pick Red Tulip" prompt shown while standing near an interactable
 
 #include "NenInteractPromptWidget.h"
+#include "NenAudio.h"
 #include "CommonActionWidget.h"
 #include "Components/TextBlock.h"
 
@@ -19,6 +20,7 @@ void UNenInteractPromptWidget::ShowPrompt(const FText& Prompt)
 	if (!bShown)
 	{
 		bShown = true;
+		NenAudio::Play2D(this, ShowSound);
 		OnPromptShownChanged(true);
 	}
 }

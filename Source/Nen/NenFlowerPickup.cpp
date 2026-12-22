@@ -1,6 +1,7 @@
 // Nen - a flower in the world that the player can pick
 
 #include "NenFlowerPickup.h"
+#include "NenAudio.h"
 #include "NenFlowerSubsystem.h"
 #include "NenInteractableComponent.h"
 #include "NenWiggleComponent.h"
@@ -52,6 +53,7 @@ void ANenFlowerPickup::BeginPlay()
 	Super::BeginPlay();
 	StartTransform = GetActorTransform();
 	Interactable->OnInteracted.AddDynamic(this, &ANenFlowerPickup::HandleInteracted);
+	Wiggle->OnWiggle.AddDynamic(this, &ANenFlowerPickup::HandleWiggle);
 	ApplyColor();
 
 	// Already picked in an earlier session: stay gone
@@ -121,6 +123,14 @@ void ANenFlowerPickup::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void ANenFlowerPickup::HandleInteracted(AActor* Interactor)
 {
 	BeginPick(Interactor);
+}
+
+void ANenFlowerPickup::HandleWiggle(AActor* Toucher, FVector Direction)
+{
+	if (!bPicked || PlantMesh->GetStaticMesh())   // nothing left to brush past once a flower without a plant is picked
+	{
+		NenAudio::PlayAt(this, NenAudio::PickRandom(RustleSounds, LastRustle), GetActorLocation(), 1.f, 0.08f);
+	}
 }
 
 void ANenFlowerPickup::BeginPick(AActor* Picker)
@@ -222,6 +232,7 @@ bool ANenFlowerPickup::CompletePick(AActor* Picker)
 
 	// Hide only the flower: the plant (leaves, pads) stays. Not destroyed, so OnPicked can play effects here.
 	HideFlower();
+	NenAudio::Play2D(this, PickSound, 1.f, 0.04f);
 
 	OnPicked(Picker, Item);
 	return true;

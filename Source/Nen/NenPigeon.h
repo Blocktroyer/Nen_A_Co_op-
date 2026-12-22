@@ -6,6 +6,7 @@
 #include "GameFramework/Actor.h"
 #include "NenPigeon.generated.h"
 
+class USoundBase;
 class UAnimMontage;
 class USkeletalMeshComponent;
 
@@ -115,6 +116,30 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pigeon|Sound")
 	TObjectPtr<USoundBase> FlapSound;
 
+	/** Wing flaps when leaving. Empty: Flap Sound. */
+	UPROPERTY(EditAnywhere, Category="Pigeon|Sound")
+	TObjectPtr<USoundBase> DepartFlapSound;
+
+	/** The mail bell: plays in 2D when the pigeon appears, before it's in view */
+	UPROPERTY(EditAnywhere, Category="Pigeon|Sound")
+	TObjectPtr<USoundBase> ArrivingSound;
+
+	/** Feet touching down on the mailbox */
+	UPROPERTY(EditAnywhere, Category="Pigeon|Sound")
+	TObjectPtr<USoundBase> LandSound;
+
+	/** The wing clap as it takes off */
+	UPROPERTY(EditAnywhere, Category="Pigeon|Sound")
+	TObjectPtr<USoundBase> TakeOffSound;
+
+	/** One of these plays with each idle break (cooing, ruffling feathers) */
+	UPROPERTY(EditAnywhere, Category="Pigeon|Sound")
+	TArray<TObjectPtr<USoundBase>> IdleBreakSounds;
+
+	/** Settling down to sit */
+	UPROPERTY(EditAnywhere, Category="Pigeon|Sound")
+	TObjectPtr<USoundBase> SitSound;
+
 	/** Flying speed */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pigeon|Flight", meta=(ClampMin=1, Units="cm/s"))
 	float FlightSpeed = 900.f;
@@ -150,6 +175,8 @@ private:
 	void ScheduleIdleBreak();
 	void StartSitting();
 	void PlayFlapSound(float StartTime = 0.f);
+	void PlayFlaps(USoundBase* Sound, float StartTime);
+	void PlayOnPigeon(USoundBase* Sound);
 	float GetFlapSoundLength() const;
 	UFUNCTION()
 	void HandleFlapSoundFinished();
@@ -185,4 +212,5 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<class UAudioComponent> FlapAudio;
 	int32 LastIdleBreak = INDEX_NONE;
+	int32 LastIdleSound = INDEX_NONE;
 };

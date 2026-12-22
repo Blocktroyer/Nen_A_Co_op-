@@ -6,6 +6,7 @@
 #include "NenFlowerPickup.h"
 #include "NenGoldenFlowerPickup.generated.h"
 
+class USoundBase;
 class AHikePlayerController;
 class ALevelSequenceActor;
 class ULevelSequence;
@@ -56,6 +57,7 @@ public:
 
 protected:
 
+	virtual void BeginPlay() override;
 	virtual void BeginPick(AActor* Picker) override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
@@ -70,6 +72,18 @@ protected:
 	/** Plays once after the press; when it ends the flower goes into the inventory */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Golden Flower")
 	TObjectPtr<ULevelSequence> AcceptSequence;
+
+	/** Loops on the flower until it's picked, so players can find it */
+	UPROPERTY(EditAnywhere, Category="Golden Flower|Sound")
+	TObjectPtr<USoundBase> ShimmerLoop;
+
+	/** The sparkle as the cutscene starts */
+	UPROPERTY(EditAnywhere, Category="Golden Flower|Sound")
+	TObjectPtr<USoundBase> PickupStageSound;
+
+	/** The flower is yours: plays when the cutscene ends */
+	UPROPERTY(EditAnywhere, Category="Golden Flower|Sound")
+	TObjectPtr<USoundBase> RewardSound;
 
 	/** Shown in the interact prompt (with the Interact key icon) during Waiting */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Golden Flower")
@@ -92,6 +106,11 @@ protected:
 	void OnGoldenFlowerAccepted(AActor* Picker);
 
 private:
+
+	void StartShimmer();
+
+	UPROPERTY(Transient)
+	TObjectPtr<class UAudioComponent> ShimmerAudio;
 
 	void StartStage(ENenGoldenFlowerStage NewStage);
 	void FinishCutscene();

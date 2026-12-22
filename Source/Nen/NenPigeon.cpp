@@ -1,6 +1,7 @@
 // Nen - the mail pigeon: flies in from the mountain peak, sits on the mailbox, and flies off with your letter
 
 #include "NenPigeon.h"
+#include "NenAudio.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "Components/AudioComponent.h"
@@ -103,6 +104,7 @@ void ANenPigeon::Arrive(const FTransform& InPerch, const FVector& InAwayDirectio
 	SetActorRotation((-AwayDirection).Rotation());
 	SetActorTickEnabled(true);
 	SetState(ENenPigeonState::Arriving);
+	NenAudio::Play2D(this, ArrivingSound);
 
 	// Flaps that finish on touchdown
 	if (FlapSound)
@@ -128,7 +130,20 @@ float ANenPigeon::GetFlapSoundLength() const
 
 void ANenPigeon::PlayFlapSound(float StartTime)
 {
-	if (!FlapSound)
+	PlayFlaps(FlapSound, StartTime);
+}
+
+void ANenPigeon::PlayOnPigeon(USoundBase* Sound)
+{
+	if (Sound)
+	{
+		UGameplayStatics::SpawnSoundAttached(Sound, Mesh);
+	}
+}
+
+void ANenPigeon::PlayFlaps(USoundBase* Sound, float StartTime)
+{
+	if (!Sound)
 	{
 		return;
 	}
@@ -136,7 +151,7 @@ void ANenPigeon::PlayFlapSound(float StartTime)
 	{
 		FlapAudio->Stop();
 	}
-	FlapAudio = UGameplayStatics::SpawnSoundAttached(FlapSound, Mesh, NAME_None, FVector::ZeroVector,
+	FlapAudio = UGameplayStatics::SpawnSoundAttached(Sound, Mesh, NAME_None, FVector::ZeroVector,
 		EAttachLocation::KeepRelativeOffset, /*bStopWhenAttachedToDestroyed*/ true, 1.f, 1.f, StartTime);
 }
 
@@ -184,7 +199,7 @@ void ANenPigeon::Tick(float DeltaSeconds)
 				SetActorHiddenInGame(true);
 				SetActorTickEnabled(false);
 				FlapAudio->OnAudioFinished.AddDynamic(this, &ANenPigeon::HandleFlapSoundFinished);
-				SetLifeSpan(FMath::Max(GetFlapSoundLength(), 0.1f));   // in case it never reports finishing
+				SetLifeSpan(10.f);   // in case it never reports finishing
 			}
 			else
 			{
@@ -236,6 +251,7 @@ void ANenPigeon::StartLanding()
 	SetActorRotation(Perch.Rotator());
 	SetActorTickEnabled(false);
 	SetState(ENenPigeonState::Landing);
+	PlayOnPigeon(LandSound);
 	const float Length = LandMontage ? PlayMontage(LandMontage, 0.f) : 0.f;
 	GetWorldTimerManager().SetTimer(PhaseTimer, this, &ANenPigeon::StartIdle, FMath::Max(Length, 0.01f));
 }
@@ -270,6 +286,7 @@ void ANenPigeon::StartSitting()
 		Anim->Montage_Stop(0.25f);   // let an idle break blend out into sitting
 	}
 	SetState(ENenPigeonState::Sitting);
+	PlayOnPigeon(SitSound);
 }
 
 void ANenPigeon::ScheduleIdleBreak()
@@ -296,6 +313,7 @@ void ANenPigeon::PlayIdleBreak()
 	}
 	LastIdleBreak = Index;
 	const float Length = PlayMontage(IdleBreaks[Index], 0.f);
+	PlayOnPigeon(NenAudio::PickRandom(IdleBreakSounds, LastIdleSound));
 	// The next wait starts once this break has finished
 	const float Delay = Length + FMath::FRandRange(FMath::Max(IdleBreakInterval.X, 0.1f), FMath::Max(IdleBreakInterval.X, IdleBreakInterval.Y));
 	GetWorldTimerManager().SetTimer(IdleBreakTimer, this, &ANenPigeon::PlayIdleBreak, Delay);
@@ -312,7 +330,8 @@ void ANenPigeon::StartTakeOff()
 	bAirborne = false;
 	SetState(ENenPigeonState::Leaving);
 	GetWorldTimerManager().ClearTimer(FlapSoundTimer);
-	PlayFlapSound();
+	PlayFlaps(DepartFlapSound ? DepartFlapSound : FlapSound, 0.f);
+	PlayOnPigeon(TakeOffSound);
 	const float Length = PlayMontage(TakeOffMontage, TakeOffDuration);
 	GetWorldTimerManager().SetTimer(PhaseTimer, this, &ANenPigeon::StartFlyingAway, FMath::Max(Length, 0.01f));
 }
