@@ -2,6 +2,8 @@
 
 #include "NenWetnessComponent.h"
 #include "NenWetZone.h"
+#include "Components/MeshComponent.h"
+#include "GameFramework/Actor.h"
 
 UNenWetnessComponent::UNenWetnessComponent()
 {
@@ -12,6 +14,28 @@ UNenWetnessComponent::UNenWetnessComponent()
 	FRichCurve* Curve = WetSpeedCurve.GetRichCurve();
 	Curve->AddKey(0.f, 1.f);
 	Curve->AddKey(1.f, 0.f);
+}
+
+void UNenWetnessComponent::BeginPlay()
+{
+	Super::BeginPlay();
+	UpdateWetnessMaterials();
+}
+
+void UNenWetnessComponent::UpdateWetnessMaterials()
+{
+	AActor* Owner = GetOwner();
+	if (!Owner || WetnessMaterialParameter.IsNone() || Owner->GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+
+	// Per-character dynamic instances keep one doll's wetness from changing another's.
+	TInlineComponentArray<UMeshComponent*> Meshes(Owner);
+	for (UMeshComponent* Mesh : Meshes)
+	{
+		Mesh->SetScalarParameterValueOnMaterials(WetnessMaterialParameter, Wetness);
+	}
 }
 
 void UNenWetnessComponent::TickComponent(float DeltaTime, ELevelTick TickType,
@@ -73,6 +97,7 @@ void UNenWetnessComponent::SetWetness(float NewWetness)
 		return;
 	}
 	Wetness = NewWetness;
+	UpdateWetnessMaterials();
 	OnWetnessChanged.Broadcast(Wetness);
 
 	const bool bNowSoaked = Wetness >= 1.f;

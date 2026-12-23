@@ -62,6 +62,12 @@ public:
 
 protected:
 
+	virtual void BeginPlay() override;
+
+	/** Scalar on the owner's mesh materials: 0 = dry, 1 = soaked. None disables material updates. */
+	UPROPERTY(EditAnywhere, Category="Wetness|Appearance")
+	FName WetnessMaterialParameter = TEXT("Wetness");
+
 	/** Wetness lost per second once drying starts (0.1 = dry from soaked in 10 s) */
 	UPROPERTY(EditAnywhere, Category="Wetness", meta=(ClampMin=0, ClampMax=1))
 	float DryRate = 0.1f;
@@ -84,6 +90,7 @@ protected:
 private:
 
 	void SetWetness(float NewWetness);
+	void UpdateWetnessMaterials();
 
 	UPROPERTY(VisibleInstanceOnly, Category="Wetness|State")
 	float Wetness = 0.f;
